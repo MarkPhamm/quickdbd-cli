@@ -22,7 +22,7 @@ TABLE_TYPES = ("model", "seed", "snapshot")
 REL_TESTS = ("relationships", "relationships_where")
 _IDENT = re.compile(r"^[A-Za-z0-9_]+$")
 _REF = re.compile(
-    r"""^\s*ref\(\s*['"]([^'"]+)['"]\s*(?:,\s*['"]([^'"]+)['"]\s*)?(?:,\s*v(?:ersion)?\s*=\s*\S+\s*)?\)\s*$"""
+    r"""^\s*ref\(\s*['"]([^'"]+)['"]\s*(?:,\s*['"]([^'"]+)['"]\s*)?(?:,\s*v(?:ersion)?\s*=\s*['"]?([^'"\s)]+)['"]?\s*)?\)\s*$"""
 )
 _SOURCE = re.compile(r"""^\s*source\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*\)\s*$""")
 _TYPE_ALIASES = {
@@ -190,6 +190,30 @@ def node_tags(n: dict) -> list[str]:
     return out
 
 
+def _latest_versions(nodes: list[dict]) -> dict[tuple, str]:
+    """(package, model name) -> its latest version: `latest_version`, else the highest version."""
+    out: dict[tuple, str] = {}
+    vers: dict[tuple, list] = {}
+    for n in nodes:
+        if n.get("version") is None:
+            continue
+        key = (n.get("package_name"), n.get("name"))
+        vers.setdefault(key, []).append(n["version"])
+        if n.get("latest_version") is not None:
+            out[key] = str(n["latest_version"])
+    for key, vs in vers.items():
+        if key not in out:
+            out[key] = str(max(vs, key=_version_key))
+    return out
+
+
+def _version_key(v) -> tuple:
+    try:
+        return (0, float(v), "")
+    except (TypeError, ValueError):
+        return (1, 0.0, str(v))
+
+
 class _Importer:
     def __init__(
         self,
@@ -241,6 +265,7 @@ class _Importer:
         if self.sources:
             nodes += list(self.m.get("sources", {}).values())
         nodes = [n for n in nodes if self._wanted(n)]
+        latest = _latest_versions(nodes)
         names: dict[str, int] = {}
         for n in nodes:
             names[self._base_name(n)] = names.get(self._base_name(n), 0) + 1
@@ -251,7 +276,11 @@ class _Importer:
             t = Tbl(n["unique_id"], name, self._group(n), n.get("description") or "", tags=node_tags(n))
             self._columns(t, n)
             self.tables[t.uid] = t
-            self.by_name.setdefault(n.get("name", "").lower(), []).append(t.uid)
+            bare, version = n.get("name", "").lower(), n.get("version")
+            if version is not None:  # ref('x', v=N); a plain ref('x') means the latest version
+                self.by_name.setdefault(f"{bare}.v{version}".lower(), []).append(t.uid)
+            if version is None or latest.get((n.get("package_name"), n.get("name"))) == str(version):
+                self.by_name.setdefault(bare, []).append(t.uid)
             if n.get("resource_type") == "source":
                 self.by_name.setdefault(f"source:{n['source_name']}.{n['name']}".lower(), []).append(t.uid)
 
@@ -259,6 +288,8 @@ class _Importer:
     def _base_name(n: dict) -> str:
         if n.get("resource_type") == "source":
             return f"{n['source_name']}.{n['name']}"
+        if n.get("version") is not None:  # versioned model: dbt's default relation name
+            return f"{n.get('name', '')}_v{n['version']}"
         return n.get("name", "")
 
     def _columns(self, t: Tbl, n: dict) -> None:
@@ -310,6 +341,8 @@ class _Importer:
         m = _REF.match(text)
         if m:
             name = (m.group(2) or m.group(1)).lower()
+            if m.group(3):
+                name += f".v{m.group(3)}".lower()
         else:
             s = _SOURCE.match(text)
             name = f"source:{s.group(1)}.{s.group(2)}".lower() if s else text.strip().lower()
