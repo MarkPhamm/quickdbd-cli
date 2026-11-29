@@ -42,6 +42,8 @@ qdbd import dbt target/manifest.json -o erd/
 
 The generated text is compiled before anything is written; if qdbd can't read its own output, it stops instead of writing a broken schema. If `--package` and `--select` match no tables, it stops with an error and leaves the files at `-o` alone.
 
+A versioned model gets one table per version, named like dbt's default relation (`dim_customers_v1`, `dim_customers_v2`). `ref('dim_customers')` points to the latest version, `ref('dim_customers', v=1)` to that version.
+
 ## Guessing relationships: `--infer-fks`
 
 Most dbt projects declare few `relationships` tests, so a plain import can show 200 tables with hardly any lines. `--infer-fks` adds the obvious ones from column names:

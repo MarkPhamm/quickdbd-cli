@@ -435,3 +435,28 @@ def test_empty_selection_is_an_error_and_keeps_files(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "package nope" in err and "jaffle_shop" in err
     assert not (tmp_path / "one.txt").exists()
+
+
+def test_versioned_models_get_one_table_per_version(tmp_path):
+    def version(v):
+        n = node(f"model.shop.dim_customers.v{v}", "dim_customers", cols=[("id", "integer", [{"type": "primary_key"}])])
+        n.update(version=v, latest_version=2)
+        return n
+
+    def fk(col, target):
+        return (col, "integer", [{"type": "foreign_key", "to": target, "to_columns": ["id"]}])
+
+    orders = node(
+        "model.shop.orders",
+        "orders",
+        cols=[fk("latest_id", "ref('dim_customers')"), fk("old_id", "ref('dim_customers', v=1)")],
+    )
+    nodes = {n["unique_id"]: n for n in (version(1), version(2), orders)}
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {}}))
+    s = compiled(import_dbt(p))
+    assert sorted(s.tables) == ["dim_customers_v1", "dim_customers_v2", "orders"]
+    assert rels(s) == [
+        ("orders", "latest_id", "many", "dim_customers_v2", "id", "one"),  # unversioned ref -> latest version
+        ("orders", "old_id", "many", "dim_customers_v1", "id", "one"),
+    ]
