@@ -87,9 +87,19 @@ def _rel_keys(s: Schema) -> set[str]:
         col = t.columns.get(e.column)
         return (t.name, None) if (col is None or col.virtual or e.column == VIRTUAL_FIELD) else (t.name, col.name)
 
-    def oriented(r: Relationship):
-        a_child = r.a.card in many or r.b.card not in many
-        return (r.a, r.b) if a_child else (r.b, r.a)
+    def is_pk(e) -> bool:
+        col = s.tables[e.table].columns.get(e.column)
+        return bool(col and col.pk)
+
+    def a_is_child(r: Relationship) -> bool:
+        if (r.a.card in many) != (r.b.card in many):
+            return r.a.card in many
+        # 1:1 or N:N: the cardinalities don't say which end is the child, so the order the ref was written
+        # in mustn't either. The end that isn't the key is the child; otherwise a fixed (name) order.
+        if is_pk(r.a) != is_pk(r.b):
+            return is_pk(r.b)
+        (at, ac), (bt, bc) = end(r.a), end(r.b)
+        return (at, ac or "") <= (bt, bc or "")
 
     def label(names: list[str | None], table: str) -> str:
         cols = [n for n in names if n]
@@ -100,7 +110,8 @@ def _rel_keys(s: Schema) -> set[str]:
         groups.setdefault(i if r.composite is None else (r.path, r.composite), []).append(r)
     keys = set()
     for rels in groups.values():
-        batch = [oriented(r) for r in rels]
+        a_child = a_is_child(rels[0])  # one orientation for every column pair of a composite ref
+        batch = [(r.a, r.b) if a_child else (r.b, r.a) for r in rels]
         ct, pt = end(batch[0][0])[0], end(batch[0][1])[0]
         c = label([end(x[0])[1] for x in batch], ct)
         p = label([end(x[1])[1] for x in batch], pt)

@@ -331,3 +331,33 @@ def test_build_diff_base_lays_out_removed_columns(tmp_path):
         if box(a)[0] < box(b)[2] and box(b)[0] < box(a)[2] and box(a)[1] < box(b)[3] and box(b)[1] < box(a)[3]
     ]
     assert overlaps == []
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        ("Ref: users.id - profiles.user_id", "Ref: profiles.user_id - users.id"),  # 1:1, key end written first
+        ("Ref: users.id <> profiles.user_id", "Ref: profiles.user_id <> users.id"),  # N:N
+    ],
+)
+def test_symmetric_ref_written_either_way_round_diffs_empty(tmp_path, capsys, a, b):
+    head = "Table users {\n  id int [pk]\n}\nTable profiles {\n  id int [pk]\n  user_id int [not null, unique]\n}\n"
+    one, two = tmp_path / "a.dbml", tmp_path / "b.dbml"
+    one.write_text(head + a + "\n")
+    two.write_text(head + b + "\n")
+    assert main(["diff", str(one), str(two), "--exit-code"]) == 0, capsys.readouterr().out
+    none = tmp_path / "none.dbml"
+    none.write_text(head)
+    assert main(["diff", str(none), str(one)]) == 0
+    assert "+ relationship profiles.user_id -> users.id" in capsys.readouterr().out  # the non-key end is the child
+
+
+def test_converted_one_to_one_diffs_empty(tmp_path, capsys):
+    src = tmp_path / "a.dbml"
+    src.write_text(
+        "Table users {\n  id int [pk]\n}\nTable profiles {\n  id int [pk]\n  user_id int [not null, unique]\n}\n"
+        "Ref: users.id - profiles.user_id\n"
+    )
+    out = tmp_path / "a.txt"
+    assert main(["convert", str(src), "--to", "quickdbd", "-o", str(out)]) == 0
+    assert main(["diff", str(src), str(out), "--exit-code"]) == 0, capsys.readouterr().out
