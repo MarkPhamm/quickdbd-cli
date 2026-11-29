@@ -347,6 +347,8 @@ class _Importer:
             s = _SOURCE.match(text)
             name = f"source:{s.group(1)}.{s.group(2)}".lower() if s else text.strip().lower()
         uids = self.by_name.get(name, [])
+        if m:  # ref() names a model, seed or snapshot, never a source of the same name
+            uids = [u for u in uids if not u.startswith("source.")]
         return uids[0] if len(uids) == 1 else None
 
     # -- tests --------------------------------------------------------------

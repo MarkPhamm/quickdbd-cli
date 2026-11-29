@@ -460,3 +460,27 @@ def test_versioned_models_get_one_table_per_version(tmp_path):
         ("orders", "latest_id", "many", "dim_customers_v2", "id", "one"),  # unversioned ref -> latest version
         ("orders", "old_id", "many", "dim_customers_v1", "id", "one"),
     ]
+
+
+def test_ref_never_resolves_to_a_source_of_the_same_name(tmp_path):
+    fk = [{"type": "foreign_key", "to": "ref('customers')", "to_columns": ["id"]}]
+    nodes = {
+        "model.shop.customers": node(
+            "model.shop.customers", "customers", cols=[("id", "integer", [{"type": "primary_key"}])]
+        ),
+        "model.shop.orders": node("model.shop.orders", "orders", cols=[("customer_id", "integer", fk)]),
+    }
+    src = {
+        "unique_id": "source.shop.raw.customers",
+        "resource_type": "source",
+        "name": "customers",
+        "source_name": "raw",
+        "package_name": "shop",
+        "fqn": ["shop", "raw", "customers"],
+        "columns": {"id": {"name": "id", "data_type": "integer"}},
+    }
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {src["unique_id"]: src}}))
+    res = import_dbt(p)
+    assert rels(compiled(res)) == [("orders", "customer_id", "many", "customers", "id", "one")]
+    assert res.skipped == []
