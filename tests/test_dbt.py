@@ -545,3 +545,33 @@ def test_composite_foreign_key_expression(tmp_path):
         ("shipments", "order_id", "many", "order_items", "order_id", "one"),
         ("shipments", "product_id", "many", "order_items", "product_id", "one"),
     ]
+
+
+def test_foreign_key_to_a_compiled_relation_name(tmp_path):
+    # dbt run/build/docs generate rewrite `to: ref('x')` as the relation name; dbt parse leaves ref().
+    def fk(col, target, **extra):
+        return (col, "integer", [{"type": "foreign_key", "to": target, "to_columns": ["id"], **extra}])
+
+    cust = node("model.shop.customers", "customers", cols=[("id", "integer", [{"type": "primary_key"}])])
+    cust["relation_name"] = '"shop"."main"."dim_customers"'  # aliased: the relation doesn't use the model name
+    stg = node("model.shop.stg_customers", "stg_customers", cols=[("id", "integer", [{"type": "primary_key"}])])
+    stg["relation_name"] = "analytics.staging.stg_customers"
+    orders = node(
+        "model.shop.orders",
+        "orders",
+        cols=[fk("customer_id", '"shop"."main"."dim_customers"'), fk("stg_id", "ANALYTICS.STAGING.STG_CUSTOMERS")],
+        constraints=[
+            {"type": "foreign_key", "columns": ["expr_id"], "expression": '"shop"."main"."dim_customers" (id)'}
+        ],
+    )
+    orders["columns"]["expr_id"] = {"name": "expr_id", "data_type": "integer", "constraints": []}
+    nodes = {n["unique_id"]: n for n in (cust, stg, orders)}
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {}}))
+    res = import_dbt(p)
+    assert res.skipped == []
+    assert rels(compiled(res)) == [
+        ("orders", "customer_id", "many", "customers", "id", "one"),
+        ("orders", "expr_id", "many", "customers", "id", "one"),
+        ("orders", "stg_id", "many", "stg_customers", "id", "one"),
+    ]

@@ -135,6 +135,14 @@ class ImportResult:
     catalog: bool = False
 
 
+def _relation_parts(text: str) -> list[str]:
+    """`"DB".schema.[t]` -> ["db", "schema", "t"]: a dotted relation name, unquoted and lowercased."""
+    return [
+        next(g for g in m.groups() if g is not None).lower()
+        for m in re.finditer(r'"([^"]*)"|`([^`]*)`|\[([^\]]*)\]|([^."`\[\s]+)', text)
+    ]
+
+
 def _strip_quotes(s: str) -> str:
     s = s.strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'`[":
@@ -283,6 +291,8 @@ class _Importer:
                 self.by_name.setdefault(bare, []).append(t.uid)
             if n.get("resource_type") == "source":
                 self.by_name.setdefault(f"source:{n['source_name']}.{n['name']}".lower(), []).append(t.uid)
+            if n.get("relation_name"):  # compiled manifests write a constraint's ref() as this
+                self.by_name.setdefault("relation:" + ".".join(_relation_parts(n["relation_name"])), []).append(t.uid)
 
     @staticmethod
     def _base_name(n: dict) -> str:
@@ -334,7 +344,7 @@ class _Importer:
         if not target and con.get("expression"):  # "other_table (id)" or "other_table (a, b)"
             m = re.match(r"\s*([\w.\"`]+)\s*\(([\w\"`\s,]+)\)", con["expression"])
             if m:
-                target = m.group(1).split(".")[-1].strip('"`')
+                target = m.group(1)  # resolved like `to`: a relation name, or its last part
                 tcols = [c.strip().strip('"`') for c in m.group(2).split(",") if c.strip()]
         if len(cols) > 1 and len(tcols) != len(cols):
             self.skipped.append(
@@ -357,6 +367,16 @@ class _Importer:
         else:
             s = _SOURCE.match(text)
             name = f"source:{s.group(1)}.{s.group(2)}".lower() if s else text.strip().lower()
+            if not s:  # a relation name ("db"."schema"."table"), as compiled manifests write ref(); else its last part
+                parts = _relation_parts(text)
+                name = next(
+                    (
+                        k
+                        for k in (name, "relation:" + ".".join(parts), parts[-1] if parts else name)
+                        if self.by_name.get(k)
+                    ),
+                    name,
+                )
         uids = self.by_name.get(name, [])
         if m:  # ref() names a model, seed or snapshot, never a source of the same name
             uids = [u for u in uids if not u.startswith("source.")]
