@@ -484,3 +484,64 @@ def test_ref_never_resolves_to_a_source_of_the_same_name(tmp_path):
     res = import_dbt(p)
     assert rels(compiled(res)) == [("orders", "customer_id", "many", "customers", "id", "one")]
     assert res.skipped == []
+
+
+def test_composite_foreign_key_constraint(tmp_path):
+    pk = [{"type": "primary_key", "columns": ["order_id", "product_id"]}]
+    items = node(
+        "model.shop.order_items", "order_items", cols=[("order_id", "integer", None), ("product_id", "integer", None)]
+    )
+    items["constraints"] = pk
+    ship = node(
+        "model.shop.shipments",
+        "shipments",
+        cols=[("id", "integer", None), ("order_id", "integer", None), ("product_id", "integer", None)],
+        constraints=[
+            {
+                "type": "foreign_key",
+                "columns": ["order_id", "product_id"],
+                "to": "ref('order_items')",
+                "to_columns": ["order_id", "product_id"],
+            },
+            {
+                "type": "foreign_key",
+                "columns": ["id", "order_id"],
+                "to": "ref('order_items')",
+                "to_columns": ["order_id"],
+            },
+        ],
+    )
+    nodes = {n["unique_id"]: n for n in (items, ship)}
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {}}))
+    res = import_dbt(p)
+    assert rels(compiled(res)) == [
+        ("shipments", "order_id", "many", "order_items", "order_id", "one"),
+        ("shipments", "product_id", "many", "order_items", "product_id", "one"),
+    ]
+    assert res.skipped == ["shipments.(id, order_id): foreign_key has 2 column(s) but 1 target column(s)"]
+
+
+def test_composite_foreign_key_expression(tmp_path):
+    items = node(
+        "model.shop.order_items", "order_items", cols=[("order_id", "integer", None), ("product_id", "integer", None)]
+    )
+    ship = node(
+        "model.shop.shipments",
+        "shipments",
+        cols=[("order_id", "integer", None), ("product_id", "integer", None)],
+        constraints=[
+            {
+                "type": "foreign_key",
+                "columns": ["order_id", "product_id"],
+                "expression": "order_items (order_id, product_id)",
+            }
+        ],
+    )
+    nodes = {n["unique_id"]: n for n in (items, ship)}
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {}}))
+    assert rels(compiled(import_dbt(p))) == [
+        ("shipments", "order_id", "many", "order_items", "order_id", "one"),
+        ("shipments", "product_id", "many", "order_items", "product_id", "one"),
+    ]
