@@ -324,8 +324,8 @@ class _Importer:
                     t.col(cn).pk = True
             elif con.get("type") == "unique" and len(cols) == 1:
                 t.col(cols[0]).unique = True
-            elif con.get("type") == "foreign_key" and len(cols) == 1:
-                self._constraint(t, t.col(cols[0]), con)
+            elif con.get("type") == "foreign_key" and cols:
+                self._foreign_key(t, [t.col(cn).name for cn in cols], con)
 
     def _constraint(self, t: Tbl, col: Col, con: dict) -> None:
         kind = con.get("type")
@@ -336,13 +336,24 @@ class _Importer:
         elif kind == "not_null":
             col.not_null = True
         elif kind == "foreign_key":
-            target, tcol = con.get("to"), (con.get("to_columns") or [None])[0]
-            if not target and con.get("expression"):  # "other_table (id)"
-                m = re.match(r"\s*([\w.\"`]+)\s*\(\s*([\w\"`]+)\s*\)", con["expression"])
-                if m:
-                    target, tcol = m.group(1), m.group(2).strip('"`')
+            self._foreign_key(t, [col.name], con)
+
+    def _foreign_key(self, t: Tbl, cols: list[str], con: dict) -> None:
+        """A foreign_key constraint on ``cols`` (several for a composite key): one FK line per column pair."""
+        target, tcols = con.get("to"), list(con.get("to_columns") or [])
+        if not target and con.get("expression"):  # "other_table (id)" or "other_table (a, b)"
+            m = re.match(r"\s*([\w.\"`]+)\s*\(([\w\"`\s,]+)\)", con["expression"])
+            if m:
+                target = m.group(1)  # resolved like `to`: a relation name, or its last part
+                tcols = [c.strip().strip('"`') for c in m.group(2).split(",") if c.strip()]
+        if len(cols) > 1 and len(tcols) != len(cols):
+            self.skipped.append(
+                f"{t.name}.({', '.join(cols)}): foreign_key has {len(cols)} column(s) but {len(tcols)} target column(s)"
+            )
+            return
+        for col, tcol in zip(cols, tcols or [""], strict=False):
             # Resolved in link(): the target table may not have been collected yet.
-            self._constraint_fks.append((t.uid, col.name, target or "", tcol or ""))
+            self._constraint_fks.append((t.uid, col, target or "", tcol or ""))
 
     _pending: list[tuple[str, str, str, str]]
     _constraint_fks: list[tuple[str, str, str, str]]
