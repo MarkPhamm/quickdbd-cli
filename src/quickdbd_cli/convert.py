@@ -25,7 +25,12 @@ _PLAIN_QDBD = re.compile(r"[A-Za-z0-9_]+")
 _ARG = r"([+-]*\d+(\.\d+)?|[A-Za-z_]\w*)"  # what dbdiagram.io takes inside a type's parentheses
 _DBML_TYPE = re.compile(rf"[A-Za-z_]\w*(\.[A-Za-z_]\w*)?(\({_ARG}(,{_ARG})*\))?(\[\d*\])*")
 _NUMBER = re.compile(r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?")  # a DBML number literal; `.5` and `1.` are quoted
-_EXPRESSION = re.compile(r"[A-Z][A-Z0-9_]*|.*\(.*\).*")  # CURRENT_TIMESTAMP, now(), GETUTCDATE()
+# SQL's niladic functions, written without parentheses; any other bare word (Y, USD, pending) is a string.
+_SQL_KEYWORDS = re.compile(
+    r"current_(timestamp|date|time|user|role|schema|catalog)|localtime(stamp)?|session_user|system_user|sys(date|timestamp)",
+    re.IGNORECASE,
+)
+_EXPRESSION = re.compile(r".*\(.*\).*")  # now(), GETUTCDATE(), CURRENT_TIMESTAMP(3)
 
 
 @dataclass
@@ -133,7 +138,7 @@ def _dbml_string(text: str) -> str:
 def _dbml_default(value: str) -> str:
     if _NUMBER.fullmatch(value) or value.lower() in ("true", "false", "null"):
         return value
-    if _EXPRESSION.fullmatch(value) and "`" not in value:
+    if (_SQL_KEYWORDS.fullmatch(value) or _EXPRESSION.fullmatch(value)) and "`" not in value:
         return f"`{value}`"
     return _dbml_string(value)
 

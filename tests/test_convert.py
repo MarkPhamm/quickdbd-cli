@@ -312,3 +312,17 @@ def test_numeric_defaults_dbml_cannot_read_bare_are_quoted(value):
     schema = compile_sources([("s.dbml", out)])
     assert not schema.diagnostics, [d.format() for d in schema.diagnostics]
     assert schema.tables["a"].columns["r"].default == value
+
+
+def test_all_caps_string_defaults_stay_strings_in_dbml(tmp_path):
+    src = tmp_path / "d.dbml"
+    src.write_text(
+        "Table c {\n  id int [pk]\n  a char(1) [default: 'Y']\n  b char(3) [default: 'USD']\n"
+        "  t timestamp [default: `CURRENT_TIMESTAMP`]\n  d date [default: `current_date`]\n"
+        "  n timestamp [default: `now()`]\n}\n"
+    )
+    assert main(["convert", str(src), "--to", "quickdbd", "-o", str(tmp_path / "d.txt")]) == 0
+    assert main(["convert", str(tmp_path / "d.txt"), "--to", "dbml", "-o", str(tmp_path / "back.dbml")]) == 0
+    out = (tmp_path / "back.dbml").read_text()
+    assert "default: 'Y'" in out and "default: 'USD'" in out
+    assert "default: `CURRENT_TIMESTAMP`" in out and "default: `current_date`" in out and "default: `now()`" in out
