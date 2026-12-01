@@ -1,6 +1,7 @@
 """`qdbd diff` and `build --diff-base`."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
@@ -286,6 +287,22 @@ def test_base_ref_with_one_deleted_input_keeps_the_surviving_files(repo, capsys)
     assert main(["diff", "--base", "HEAD", str(core), str(users), "--exit-code"]) == 1
     out = capsys.readouterr().out
     assert "- table users" in out and "- table customers" in out and "+ table" not in out
+
+
+def test_base_ref_with_a_deleted_directory_still_diffs(tmp_path, capsys):
+    (tmp_path / "billing").mkdir()
+    (tmp_path / "billing" / "orders.txt").write_text("orders\n-\nid int PK\n")
+    (tmp_path / "users.txt").write_text("users\n-\nid int PK\n")
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True)
+    shutil.rmtree(tmp_path / "billing")
+    orders, users = tmp_path / "billing" / "orders.txt", tmp_path / "users.txt"
+    for args in ([orders], [orders, users], [users, orders]):
+        assert main(["diff", "--base", "HEAD", "--exit-code", *map(str, args)]) == 1
+        assert "- table orders" in capsys.readouterr().out
+    # a deleted directory does not hide a typo
+    assert main(["diff", "--base", "HEAD", str(tmp_path / "billing" / "nope.txt")]) == 2
+    assert "nope.txt" in capsys.readouterr().err
 
 
 def test_base_ref_reads_uppercase_extensions(tmp_path, capsys):

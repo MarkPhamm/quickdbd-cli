@@ -181,8 +181,13 @@ def check_ref(ref: str) -> None:
 
 
 def _toplevel(inputs: list[Path]) -> Path:
-    first = inputs[0].resolve()
-    return Path(_git(["rev-parse", "--show-toplevel"], first if first.is_dir() else first.parent).strip())
+    start = inputs[0].resolve()
+    if not start.is_dir():
+        start = start.parent
+    # A deleted directory can't be a cwd (subprocess raises FileNotFoundError): use its nearest surviving ancestor.
+    while not start.is_dir() and start != start.parent:
+        start = start.parent
+    return Path(_git(["rev-parse", "--show-toplevel"], start).strip())
 
 
 def merge_base(ref: str, inputs: list[Path]) -> str:
