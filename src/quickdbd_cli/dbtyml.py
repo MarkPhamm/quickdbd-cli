@@ -143,8 +143,11 @@ def _paths(root: Path) -> tuple[dict[str, list[Path]], list[Path]]:
 
     def get(key: str, old: str | None = None, default: str | None = None) -> list[Path]:
         v = cfg.get(key) or (cfg.get(old) if old else None) or ([default] if default else [])
+        v = [v] if isinstance(v, str) else v
+        if not isinstance(v, list) or not all(isinstance(p, str) for p in v):
+            raise DbtError(f"dbt_project.yml: {key} must be a path or list of paths")
         out = []
-        for p in [v] if isinstance(v, str) else v:
+        for p in v:
             # dbt resolves these inside the project; anything else (`/`, `../..`) would walk the whole disk
             if not (root / str(p)).resolve().is_relative_to(root.resolve()):
                 raise DbtError(f"dbt_project.yml: {key} '{p}' is outside the project")
