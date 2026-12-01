@@ -104,6 +104,8 @@ def table_json(table: Table) -> dict:
     w = max(round(w), s["minW"])
     h = s["headerH"] + len(cols) * s["rowH"] + s["bottomPad"]
     out = {"id": table.id, "name": table.name, "aliases": table.aliases, "w": w, "h": h, "nameW": name_w, "cols": cols}
+    if table.dotted:
+        out["dotted"] = True
     if table.doc():
         out["doc"] = table.doc()
     return out

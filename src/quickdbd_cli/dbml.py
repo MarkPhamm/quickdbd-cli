@@ -1121,6 +1121,7 @@ class _Interpreter:
             display = _display(rt.schema, rt.name)
             t = Table(encode(display), display, fp.path, rt.line, [rt.alias] if rt.alias else [])
             t.end_line = rt.end_line
+            t.dotted = rt.schema in (None, "public") and "." in rt.name
             t.color = color
             t.comments = list(note) if note else []
             for f in items:

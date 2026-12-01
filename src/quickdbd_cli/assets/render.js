@@ -526,9 +526,11 @@
     var plain = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && SQL_RESERVED.indexOf(name.toLowerCase()) < 0;
     return plain ? name : '"' + name.replace(/"/g, '""') + '"';
   }
-  /* A dotted name (DBML schema.table, a dbt source) is a qualified name: each part is quoted on its own. */
-  function sqlIdent(name) {
-    var parts = name.split(".");
+  /* A dotted name (DBML schema.table, a dbt source) is a qualified name: each part is quoted on its own.
+   * A DBML `"a.b"` (t.dotted) is one identifier. */
+  function sqlIdent(t) {
+    if (t.dotted) return '"' + t.name.replace(/"/g, '""') + '"';
+    var name = t.name, parts = name.split(".");
     return parts.length > 1 && parts.every(Boolean) ? parts.map(sqlPart).join(".") : sqlPart(name);
   }
 
@@ -540,9 +542,9 @@
       var x = byId[t].cols.filter(function (k) { return k.id === c; })[0];
       return x ? sqlPart(x.name) : null;
     }
-    var lines = ["FROM " + sqlIdent(byId[from].name)];
+    var lines = ["FROM " + sqlIdent(byId[from])];
     steps.forEach(function (s) {
-      var a = sqlIdent(byId[s.from.t].name), b = sqlIdent(byId[s.to.t].name);
+      var a = sqlIdent(byId[s.from.t]), b = sqlIdent(byId[s.to.t]);
       var pairs = s.pairs || (s.from.c === VIRTUAL ? [] : [[s.from.c, s.to.c]]);
       var on = pairs.map(function (p) { return b + "." + col(s.to.t, p[1]) + " = " + a + "." + col(s.from.t, p[0]); });
       if (on.length) lines.push("JOIN " + b + " ON " + on.join(" AND "));
@@ -592,7 +594,7 @@
   }
   /* A table joined to itself needs an alias, or every column is ambiguous. */
   function selfJoin(t, pairs) {
-    var name = sqlIdent(t.name), alias = sqlPart(t.name.split(".").pop() + "_2");
+    var name = sqlIdent(t), alias = sqlPart((t.dotted ? t.name : t.name.split(".").pop()) + "_2");
     function col(c) { var x = t.cols.filter(function (k) { return k.id === c; })[0]; return sqlPart(x ? x.name : c); }
     var on = pairs.map(function (p) { return alias + "." + col(p[1]) + " = " + name + "." + col(p[0]); });
     return "FROM " + name + "\nJOIN " + name + " AS " + alias + " ON " +

@@ -1,5 +1,7 @@
 """Path finder (render.js findPath / pathSql) and `qdbd path`."""
 
+import sqlite3
+
 from quickdbd_cli.cli import main
 from quickdbd_cli.jsrt import runtime
 from quickdbd_cli.measure import model_json
@@ -173,3 +175,30 @@ def test_cli_path_lists_every_composite_column(capsys):
     out = capsys.readouterr().out
     assert "visits.(guest_sk, period_code, as_of) -> visits_trend.(guest_sk, period_code, as_of) (1:1)" in out
     assert "AND visits_trend.as_of = visits.as_of" in out
+
+
+def _dotted_sql(order_table, attach):
+    """The JOIN for `items` -> orders, run in SQLite against tables that match the DBML."""
+    dbml = f"Table {order_table} {{ id int [pk] }}\nTable items {{ id int [pk]\n  order_id int }}\n"
+    ref = "Ref: items.order_id > " + order_table + ".id\n"
+    m = model_json(compile_text(dbml + ref, "s.dbml"))
+    steps = js("qdbdFindPath", m, "items", m["tables"][0]["id"])
+    sql = js("qdbdPathSql", m, "items", steps)
+    db = sqlite3.connect(":memory:")
+    db.execute("ATTACH ':memory:' AS sales")
+    db.execute(f"CREATE TABLE {attach} (id int primary key)")
+    db.execute("CREATE TABLE items (id int primary key, order_id int)")
+    db.execute(f"INSERT INTO {attach} VALUES (1)")
+    db.execute("INSERT INTO items VALUES (1, 1)")
+    assert db.execute("SELECT * " + sql).fetchall() == [(1, 1, 1)]
+    return sql
+
+
+def test_quoted_dotted_table_is_one_identifier():
+    sql = _dotted_sql('"sales.orders"', '"sales.orders"')
+    assert sql == 'FROM items\nJOIN "sales.orders" ON "sales.orders".id = items.order_id'
+
+
+def test_schema_qualified_table_keeps_its_parts():
+    sql = _dotted_sql("sales.orders", "sales.orders")
+    assert sql == "FROM items\nJOIN sales.orders ON sales.orders.id = items.order_id"
