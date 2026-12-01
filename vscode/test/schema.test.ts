@@ -6,6 +6,7 @@ import {
   findColumn,
   findTable,
   firstUrl,
+  firstUrlInLines,
   hasTable,
   looksLikeDbml,
   looksLikeQuickdbd,
@@ -91,6 +92,16 @@ test("versions and URLs", () => {
   assert.ok(atLeast([0, 2, 0], [0, 1, 16]));
   assert.ok(!atLeast([0, 1, 9], [0, 1, 16]));
   assert.equal(firstUrl("[qdbd] serving 3 file(s) at http://127.0.0.1:54321/  (layout: x)"), "http://127.0.0.1:54321/");
+});
+
+test("a server URL counts only once its line is complete", () => {
+  const line = "[qdbd] serving 3 file(s) at http://127.0.0.1:54321/  (layout: x)\n";
+  // chunks arrive cumulatively, so every split point must yield nothing until the newline
+  for (let i = 0; i < line.length; i++) {
+    assert.equal(firstUrlInLines(line.slice(0, i)), undefined, `split at ${i}`);
+  }
+  assert.equal(firstUrlInLines(line), "http://127.0.0.1:54321/");
+  assert.equal(firstUrlInLines(line + "[qdbd] next"), "http://127.0.0.1:54321/");
 });
 
 test("column details and tables grouped by file, for the sidebar", () => {
