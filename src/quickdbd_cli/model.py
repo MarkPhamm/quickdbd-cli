@@ -102,6 +102,7 @@ class Table:
     color: str | None = None  # DBML headercolor; beats tag colours
     end_line: int | None = None  # DBML: the closing `}` line
     dbt_skip: bool = False  # `# @dbt: none` above the table
+    dotted: bool = False  # DBML: the name holds a literal dot, not a schema qualifier
     dbt: DbtInfo | None = None  # from the dbt project's yml (`# @dbt: PATH`)
 
     def doc(self) -> str:

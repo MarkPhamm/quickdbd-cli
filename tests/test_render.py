@@ -107,3 +107,15 @@ def test_edge_labels_missing_position():
 def test_rel_card_self_ref_aliases_the_parent():
     card = rel_card("Emp\n-\nId PK int\nBossId int FK >- Emp.Id\n")
     assert card["sql"] == "FROM Emp\nJOIN Emp AS Emp_2 ON Emp_2.Id = Emp.BossId"
+
+
+def test_rel_card_quoted_dotted_name_is_one_identifier():
+    dbml = (
+        'Table "sales.orders" { id int [pk] }\nTable items { order_id int }\nRef: items.order_id > "sales.orders".id\n'
+    )
+    assert rel_card(dbml, "s.dbml")["sql"] == 'FROM items\nJOIN "sales.orders" ON "sales.orders".id = items.order_id'
+
+
+def test_rel_card_self_ref_quoted_dotted_name():
+    dbml = 'Table "a.b" { id int [pk]\n  p int }\nRef: "a.b".p > "a.b".id\n'
+    assert rel_card(dbml, "s.dbml")["sql"] == 'FROM "a.b"\nJOIN "a.b" AS "a.b_2" ON "a.b_2".id = "a.b".p'
