@@ -9,6 +9,10 @@ import re
 from pathlib import Path
 
 from quickdbd_cli.cli import main
+from quickdbd_cli.diff import annotate_model, diff_schemas
+from quickdbd_cli.jsrt import runtime
+from quickdbd_cli.measure import model_json
+from quickdbd_cli.parser import compile_text
 
 ROOT = Path(__file__).resolve().parent.parent
 VIEWER = (ROOT / "src" / "quickdbd_cli" / "assets" / "viewer.js").read_text(encoding="utf-8")
@@ -67,3 +71,35 @@ def test_show_both_tables_selects_exact_ids():
     assert m
     assert '"id:" + ' in m.group(0)
     assert "replace(" not in m.group(0)
+
+
+def _select(model: dict, expr: str) -> list[str]:
+    rt = runtime()
+    rt.load("render.js")
+    return rt.call("qdbdSelect", model, expr)
+
+
+def test_tag_chip_selects_tags_ending_in_plus():
+    # the chip, its on-state and the details link built "tag:c++"; render.js read the trailing + as traversal (#276)
+    model = model_json(compile_text("# @tag: c++\nOrders\n-\nid int\n\n# @tag: c\nLines\n-\nid int\n"))
+    rt = runtime()
+    rt.load("render.js")
+    rt._eval(re.search(r"function tagExpr\(.*?\n  \}\n", VIEWER, re.S).group(0))
+    assert _select(model, rt.call("tagExpr", "c++")) == ["Orders"]
+    assert _select(model, rt.call("tagExpr", "c")) == ["Lines"]
+    assert VIEWER.count('"tag:" +') == 1, "build every tag selector through tagExpr"
+
+
+def test_show_changes_keeps_one_hop_each_way():
+    # "diff:modified+1 +diff:modified": the bare leading + meant every ancestor, not one hop (#260)
+    def chain(extra: str) -> str:
+        names = ["Country", "Customer", "Order", "Line", "Sub", "Far"]
+        out = ["Country\n-\nid int\n"]
+        for up, name in zip(names, names[1:], strict=False):
+            out.append(f"{name}\n-\nid int\n{extra if name == 'Line' else ''}up_id int FK >- {up}.id\n")
+        return "\n".join(out)
+
+    old, new = compile_text(chain("")), compile_text(chain("extra int\n"))
+    model = annotate_model(model_json(new), old, diff_schemas(old, new), "main")
+    expr = re.search(r'ev\.target\.id === "diffonly"\) applyFilter\("(.*?)"\)', VIEWER).group(1)
+    assert sorted(_select(model, expr)) == ["Line", "Order", "Sub"]
