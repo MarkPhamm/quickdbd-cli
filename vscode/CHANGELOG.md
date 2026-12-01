@@ -4,6 +4,7 @@
 
 - A failed install or update of qdbd no longer deletes the working copy: the old environment is put back.
 - The preview and **Open in Browser** no longer open a half-read server address (`http://127.0.0.1:54`) when `qdbd serve`'s startup line arrives in pieces.
+- Creating or deleting a schema file next to an open one no longer drops the Problems and outline of unsaved edits when another file of the same project is open and saved.
 
 ## 0.7.1
 

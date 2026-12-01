@@ -120,17 +120,23 @@ export class Checker implements vscode.Disposable {
     let e = this.entries.get(key);
     if (!e) this.entries.set(key, (e = { target, files: new Set(), seq: 0 }));
     if (e.pending) return e.pending;
-    const dirty = vscode.workspace.textDocuments.some(
+    if (!this.dirtyDoc(key)) await this.run(e, undefined, ++e.seq);
+  }
+
+  /** An open schema file of the target with unsaved text, if any. */
+  private dirtyDoc(key: string): vscode.TextDocument | undefined {
+    return vscode.workspace.textDocuments.find(
       (d) => d.isDirty && isSchemaLanguage(d.languageId) && d.uri.scheme === "file" && targetKey(this.targetFor(d)) === key,
     );
-    if (!dirty) await this.run(e, undefined, ++e.seq);
   }
 
   reports(): { target: Target; report: Report }[] {
     return [...this.entries.values()].flatMap((e) => (e.report ? [{ target: e.target, report: e.report }] : []));
   }
 
-  /** Check `doc`'s schema after `delay` ms; later calls for the same schema replace earlier ones. */
+  /** Check `doc`'s schema after `delay` ms; later calls for the same schema replace earlier ones. A clean `doc` is
+   * checked with the schema's unsaved sibling instead, so a file event that schedules every open editor in turn
+   * can't end on a clean one and drop the unsaved text. */
   schedule(doc: vscode.TextDocument, delay: number): void {
     if (!isCheckable(doc)) return;
     const target = this.targetFor(doc);
@@ -144,7 +150,7 @@ export class Checker implements vscode.Disposable {
     entry.timer = setTimeout(() => {
       entry.timer = undefined;
       const seq = ++entry.seq;
-      void this.run(entry, doc, seq).finally(() => {
+      void this.run(entry, doc.isDirty ? doc : (this.dirtyDoc(key) ?? doc), seq).finally(() => {
         if (seq !== entry.seq || entry.timer) return; // a newer check settles it
         entry.pending = undefined;
         entry.settle?.();
