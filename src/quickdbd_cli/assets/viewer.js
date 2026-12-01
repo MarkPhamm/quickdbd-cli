@@ -655,8 +655,8 @@
   }
   /* Tag legend: one chip per tag (header colour + count); a click filters to tag:NAME, a second click clears. */
   var tagbar = document.getElementById("tagbar");
-  // "+0" ends the name so a trailing + (c++) is not read as child traversal
-  function tagExpr(name) { return "tag:" + name + "+0"; }
+  // a trailing + (c++) would read as child traversal, so "+0" ends the name; other names stay plain
+  function tagExpr(name) { return "tag:" + name + (/\+$/.test(name) ? "+0" : ""); }
   function drawTags() {
     var tags = S.model.tags || [];
     tagbar.style.display = tags.length ? "" : "none";

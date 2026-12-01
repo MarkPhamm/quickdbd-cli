@@ -84,9 +84,10 @@ def test_tag_chip_selects_tags_ending_in_plus():
     model = model_json(compile_text("# @tag: c++\nOrders\n-\nid int\n\n# @tag: c\nLines\n-\nid int\n"))
     rt = runtime()
     rt.load("render.js")
-    rt._eval(re.search(r"function tagExpr\(.*?\n  \}\n", VIEWER, re.S).group(0))
+    rt._eval(re.search(r"function tagExpr\(.*?\}\n", VIEWER, re.S).group(0))
     assert _select(model, rt.call("tagExpr", "c++")) == ["Orders"]
-    assert _select(model, rt.call("tagExpr", "c")) == ["Lines"]
+    assert rt.call("tagExpr", "c") == "tag:c"  # only a trailing + needs the +0
+    assert _select(model, "tag:c") == ["Lines"]
     assert VIEWER.count('"tag:" +') == 1, "build every tag selector through tagExpr"
 
 
