@@ -10,7 +10,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { Checker } from "./checker.ts";
 import type { Qdbd } from "./cli.ts";
-import { firstUrl, tableAt, targetKey, type Target } from "./schema.ts";
+import { firstUrlInLines, tableAt, targetKey, type Target } from "./schema.ts";
 import { targetTitle } from "./target.ts";
 
 interface Preview {
@@ -190,7 +190,7 @@ function serverUrl(proc: ChildProcess, log: vscode.OutputChannel): Promise<{ url
       const text = b.toString();
       log.append(text);
       out += text;
-      const url = firstUrl(out);
+      const url = firstUrlInLines(out);
       if (url) {
         clearTimeout(timer);
         resolve({ url });
@@ -205,7 +205,7 @@ function serverUrl(proc: ChildProcess, log: vscode.OutputChannel): Promise<{ url
       log.appendLine(e.message);
       resolve({ error: e.message });
     });
-    proc.on("exit", () => resolve({ url: firstUrl(out), error: lastError() }));
+    proc.on("exit", () => resolve({ url: firstUrlInLines(out), error: lastError() }));
   });
 }
 

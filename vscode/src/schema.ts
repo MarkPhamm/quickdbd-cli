@@ -182,3 +182,8 @@ export function atLeast(v: number[], min: number[]): boolean {
 export function firstUrl(out: string): string | undefined {
   return /https?:\/\/[^\s)]+/.exec(out)?.[0];
 }
+
+/** `firstUrl` over complete lines only: a chunk can end mid-URL ("http://127.0.0.1:54"), which would match. */
+export function firstUrlInLines(out: string): string | undefined {
+  return firstUrl(out.slice(0, out.lastIndexOf("\n") + 1));
+}
