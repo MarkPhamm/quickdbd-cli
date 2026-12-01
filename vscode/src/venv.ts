@@ -1,6 +1,7 @@
 /* A virtualenv of the extension's own for qdbd, so it can be installed without a terminal: made with a Python 3.11+
  * that's already on the machine, else with uv (which downloads a Python if it needs one). No `vscode` import, so
  * `node --test` runs this directly. */
+import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { atLeast, parseVersion } from "./schema.ts";
@@ -62,4 +63,25 @@ export async function installPlan(
     }
   }
   return undefined;
+}
+
+/** Runs `build` (which creates a fresh venv at `venv`) with the old one moved aside, so a failed or throwing build
+ * puts the working one back. Venv scripts hard-code absolute paths, and the old one returns to the same path. Throws
+ * if the old one can't be moved. */
+export async function replaceVenv(venv: string, build: () => Promise<boolean>): Promise<boolean> {
+  const old = `${venv}.old`;
+  fs.rmSync(old, { recursive: true, force: true });
+  const hadOld = fs.existsSync(venv);
+  if (hadOld) fs.renameSync(venv, old);
+  let ok = false;
+  try {
+    ok = await build();
+  } finally {
+    if (!ok) {
+      fs.rmSync(venv, { recursive: true, force: true });
+      if (hadOld) fs.renameSync(old, venv);
+    }
+  }
+  fs.rmSync(old, { recursive: true, force: true });
+  return ok;
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A failed install or update of qdbd no longer deletes the working copy: the old environment is put back.
+
 ## 0.7.1
 
 - **Cmd+K V** / **Ctrl+K V** opens the diagram in DBML files too.

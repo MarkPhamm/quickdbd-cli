@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { atLeast, parseVersion } from "./schema.ts";
-import { installPlan, venvBin, type ExecResult } from "./venv.ts";
+import { installPlan, replaceVenv, venvBin, type ExecResult } from "./venv.ts";
 
 export const MIN_VERSION = [0, 2, 0];
 
@@ -141,25 +141,26 @@ export class Qdbd {
           if (pick) void vscode.env.openExternal(vscode.Uri.parse("https://www.python.org/downloads/"));
           return false;
         }
+        const steps = ["creating a Python environment…", "downloading quickdbd-cli…"];
         try {
-          fs.rmSync(this.venv, { recursive: true, force: true });
+          return await replaceVenv(this.venv, async () => {
+            for (const [i, [cmd, ...args]] of plan.entries()) {
+              progress.report({ message: steps[i] });
+              this.log.appendLine(`$ ${[cmd, ...args].join(" ")}`);
+              const r = await exec(cmd, args, { log: this.log });
+              if (r.code !== 0) {
+                const why = (r.stderr || r.stdout).trim().split("\n").pop();
+                const pick = await vscode.window.showErrorMessage(`Installing qdbd failed: ${why}`, "Show Output");
+                if (pick) this.log.show();
+                return false;
+              }
+            }
+            return true;
+          });
         } catch (e) {
           void vscode.window.showErrorMessage(`Couldn't replace the old install (close the diagrams and retry): ${e}`);
           return false;
         }
-        const steps = ["creating a Python environment…", "downloading quickdbd-cli…"];
-        for (const [i, [cmd, ...args]] of plan.entries()) {
-          progress.report({ message: steps[i] });
-          this.log.appendLine(`$ ${[cmd, ...args].join(" ")}`);
-          const r = await exec(cmd, args, { log: this.log });
-          if (r.code !== 0) {
-            const why = (r.stderr || r.stdout).trim().split("\n").pop();
-            const pick = await vscode.window.showErrorMessage(`Installing qdbd failed: ${why}`, "Show Output");
-            if (pick) this.log.show();
-            return false;
-          }
-        }
-        return true;
       },
     );
     if (!done) return false;
