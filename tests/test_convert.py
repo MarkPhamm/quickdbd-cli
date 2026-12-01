@@ -223,6 +223,18 @@ def _roundtrip_ok(sources, to, split=False):
     return res
 
 
+@pytest.mark.parametrize("ref", ["parent.id < child.id", "child.id > parent.id"])
+def test_pk_to_pk_ref_keeps_the_foreign_key_on_the_child(ref):
+    src = f"Table parent {{ id int [pk] }}\nTable child {{ id int [pk] }}\nRef: {ref}\n"
+    res = _roundtrip_ok([("p/s.dbml", "s.dbml", src)], "quickdbd")
+    schema = compile_sources(list(res.files.items()))
+    cols = {t.name: t.columns["id"] for t in schema.tables.values()}
+    assert (cols["parent"].pk, cols["parent"].fk) == (True, False)
+    assert (cols["child"].pk, cols["child"].fk) == (True, True)
+    (rel,) = schema.relationships
+    assert (rel.a.table, rel.a.card, rel.b.table, rel.b.card) == ("child", "many", "parent", "one")
+
+
 def test_cross_file_refs_convert_to_quickdbd():
     a = "Table orders {\n  id int [pk]\n  member_id int\n}\n"
     b = "Table members {\n  id int [pk]\n}\nRef: orders.member_id > members.id\n"

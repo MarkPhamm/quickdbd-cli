@@ -282,7 +282,9 @@ def _plan_foreign_keys(schema: Schema, written: set[str], res: ConvertResult) ->
             composites.add((r.path, r.composite))
             warn(r, "composite ref: QuickDBD has no multi-column relationship; written as one FK per column")
         ends = [(r.a, r.b), (r.b, r.a)]
-        if schema.tables[r.a.table].columns[r.a.column].pk and not schema.tables[r.b.table].columns[r.b.column].pk:
+        ca, cb = schema.tables[r.a.table].columns[r.a.column], schema.tables[r.b.table].columns[r.b.column]
+        # the FK goes on the non-key end; between two keys, on the end the reader marked `.fk`, not the written order
+        if ca.pk and (not cb.pk or (cb.fk and not ca.fk)):
             ends.reverse()
         ends = [e for e in ends if schema.tables[e[0].table].path in written]
         key, _ = _rel_key(schema, r)
