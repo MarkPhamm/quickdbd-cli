@@ -655,11 +655,13 @@
   }
   /* Tag legend: one chip per tag (header colour + count); a click filters to tag:NAME, a second click clears. */
   var tagbar = document.getElementById("tagbar");
+  // a trailing + (c++) would read as child traversal, so "+0" ends the name; other names stay plain
+  function tagExpr(name) { return "tag:" + name + (/\+$/.test(name) ? "+0" : ""); }
   function drawTags() {
     var tags = S.model.tags || [];
     tagbar.style.display = tags.length ? "" : "none";
     tagbar.innerHTML = tags.map(function (g) {
-      var on = S.filter.toLowerCase() === "tag:" + g.name;
+      var on = S.filter.toLowerCase() === tagExpr(g.name);
       return '<button class="tchip' + (on ? " on" : "") + '" data-tag="' + Q.esc(g.name) + '" title="Show only tag:' + Q.esc(g.name) +
         '"><i style="background:' + Q.esc(g.color) + '"></i>' + Q.esc(g.name) + "<small>" + g.count + "</small></button>";
     }).join("");
@@ -667,7 +669,7 @@
   tagbar.addEventListener("click", function (ev) {
     var b = ev.target.closest(".tchip");
     if (!b) return;
-    var expr = "tag:" + b.getAttribute("data-tag");
+    var expr = tagExpr(b.getAttribute("data-tag"));
     applyFilter(S.filter.toLowerCase() === expr ? "" : expr);
   });
   function applyFilter(expr, keepView) {
@@ -836,7 +838,7 @@
     var a = ev.target.closest("a[data-go]");
     if (a) select(a.getAttribute("data-go"), { center: true });
     var tg = ev.target.closest("a.ttag");
-    if (tg) applyFilter("tag:" + tg.getAttribute("data-tag"));
+    if (tg) applyFilter(tagExpr(tg.getAttribute("data-tag")));
   });
   document.getElementById("dclose").onclick = function () { select(null); };
 
@@ -996,7 +998,7 @@
     bar.classList.add("open");
   }
   document.getElementById("diffbar").addEventListener("click", function (ev) {
-    if (ev.target.id === "diffonly") applyFilter("diff:modified+1 +diff:modified");
+    if (ev.target.id === "diffonly") applyFilter("1+diff:modified+1");
   });
   drawDiffBar();
 
