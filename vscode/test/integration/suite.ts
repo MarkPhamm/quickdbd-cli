@@ -248,6 +248,33 @@ export async function run(): Promise<void> {
   await until("gone/ still 3 tables after Refresh", async () => (await api.schemas()).find((x) => x.title === "gone" && x.tables === 3));
   step("a file deleted, restored or added on disk re-checks the rest of its project");
 
+  // With unsaved text in one editor and a clean sibling open, a file created or deleted beside them must not make the
+  // check forget the unsaved text. The document opened first is dirty in one round, the other in the next.
+  const goneTables = async () => (await api.schemas()).find((x) => x.title === "gone")?.tables;
+  const nopeErrors = (d: vscode.TextDocument) => vscode.languages.getDiagnostics(d.uri).filter((x) => x.message.includes("'Nope'"));
+  const wSchema = path.join(ws, "gone", "w.txt");
+  const gone = [xSchema, ySchema].map((f) => vscode.workspace.openTextDocument(f));
+  for (const [dirtyDoc, cleanDoc] of [
+    [await gone[0], await gone[1]],
+    [await gone[1], await gone[0]],
+  ]) {
+    await vscode.window.showTextDocument(cleanDoc);
+    const dirtyEditor = await vscode.window.showTextDocument(dirtyDoc);
+    await dirtyEditor.edit((e) => e.insert(new vscode.Position(3, 0), "Bad int FK >- Nope.Id\n"));
+    assert.ok(dirtyDoc.isDirty && !cleanDoc.isDirty);
+    await until("the unsaved error shows", () => nopeErrors(dirtyDoc).length || undefined);
+    const tables = await until("gone/ counted", goneTables);
+    fs.writeFileSync(wSchema, "W\n-\nId PK int\n");
+    await until("gone/ has w.txt", async () => ((await goneTables()) === tables + 1 ? true : undefined));
+    assert.equal(nopeErrors(dirtyDoc).length, 1, `${path.basename(dirtyDoc.fileName)}: unsaved error kept after a file is created`);
+    fs.unlinkSync(wSchema);
+    await until("gone/ without w.txt", async () => ((await goneTables()) === tables ? true : undefined));
+    assert.equal(nopeErrors(dirtyDoc).length, 1, `${path.basename(dirtyDoc.fileName)}: unsaved error kept after a file is deleted`);
+    await restore(await vscode.window.showTextDocument(dirtyDoc), fs.readFileSync(dirtyDoc.fileName, "utf8"));
+    await until("unsaved error gone once reverted", () => (nopeErrors(dirtyDoc).length ? undefined : true));
+  }
+  step("a file created or deleted beside a dirty editor and a clean sibling keeps the unsaved diagnostics");
+
   // A schema row's button acts on that schema, not the active editor's.
   const sampleRow = listed.find((x) => x.title === "quickdbd-sample")!;
   await vscode.commands.executeCommand("quickdbd.openPreview", { kind: "schema", target: sampleRow.target, file: sampleRow.file });
