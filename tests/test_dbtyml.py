@@ -175,6 +175,24 @@ def test_resource_paths_must_stay_inside_the_project(tmp_path, paths, bad):
     assert [d.message for d in s.errors] == [f"dbt: dbt_project.yml: model-paths '{bad}' is outside the project"]
 
 
+@pytest.mark.parametrize("value", ["123", "true", "[1, 2]", "{a: b}"])
+def test_resource_paths_must_be_paths(tmp_path, capsys, value):
+    root = project(tmp_path, ORDERS_YML)
+    (root / "dbt_project.yml").write_text(f"name: p\nmodel-paths: {value}\n")
+    (tmp_path / "erd.txt").write_text("# @dbt: dbt\n\norders\n-\norder_id int\n")
+    msg = "dbt: dbt_project.yml: model-paths must be a path or list of paths"
+    assert [d.message for d in compile_here(tmp_path, "# @dbt: dbt\n\norders\n-\norder_id int\n").errors] == [msg]
+    main(["check", str(tmp_path / "erd.txt"), "--format", "json"])
+    assert msg in json.dumps(json.loads(capsys.readouterr().out))
+
+
+def test_list_resource_paths_still_work(tmp_path):
+    root = project(tmp_path, ORDERS_YML)
+    (root / "dbt_project.yml").write_text("name: p\nmodel-paths: [models]\n")
+    s = compile_here(tmp_path, "# @dbt: dbt\n\norders\n-\norder_id int\n")
+    assert not s.errors
+
+
 def test_files_must_agree_on_the_project(tmp_path):
     project(tmp_path, ORDERS_YML)
     (tmp_path / "other").mkdir()
