@@ -248,6 +248,7 @@ class _Importer:
         self.tables: dict[str, Tbl] = {}
         self.skipped: list[str] = []
         self.by_name: dict[str, list[str]] = {}
+        self.has_relation: set[str] = set()  # uids whose relation_name is known
 
     # -- selection ----------------------------------------------------------
     def _wanted(self, node: dict) -> bool:
@@ -292,6 +293,7 @@ class _Importer:
             if n.get("resource_type") == "source":
                 self.by_name.setdefault(f"source:{n['source_name']}.{n['name']}".lower(), []).append(t.uid)
             if n.get("relation_name"):  # compiled manifests write a constraint's ref() as this
+                self.has_relation.add(t.uid)
                 self.by_name.setdefault("relation:" + ".".join(_relation_parts(n["relation_name"])), []).append(t.uid)
 
     @staticmethod
@@ -361,7 +363,7 @@ class _Importer:
     def _resolve(self, text: str) -> str | None:
         m = _REF.match(text)
         if m:
-            name = (m.group(2) or m.group(1)).lower()
+            name = (m.group(2) or m.group(1)).lower()  # ref('pkg', 'model'): group(1) is the package
             if m.group(3):
                 name += f".v{m.group(3)}".lower()
         else:
@@ -369,17 +371,16 @@ class _Importer:
             name = f"source:{s.group(1)}.{s.group(2)}".lower() if s else text.strip().lower()
             if not s:  # a relation name ("db"."schema"."table"), as compiled manifests write ref(); else its last part
                 parts = _relation_parts(text)
-                name = next(
-                    (
-                        k
-                        for k in (name, "relation:" + ".".join(parts), parts[-1] if parts else name)
-                        if self.by_name.get(k)
-                    ),
-                    name,
-                )
+                last = parts[-1] if parts else name
+                # A qualified name falls back to its last part only if no match knows a different relation.
+                if len(parts) > 1 and self.has_relation.intersection(self.by_name.get(last, [])):
+                    last = name
+                name = next((k for k in (name, "relation:" + ".".join(parts), last) if self.by_name.get(k)), name)
         uids = self.by_name.get(name, [])
         if m:  # ref() names a model, seed or snapshot, never a source of the same name
             uids = [u for u in uids if not u.startswith("source.")]
+            if m.group(2):  # a two-argument ref names its package, which must match
+                uids = [u for u in uids if u.split(".")[1].lower() == m.group(1).lower()]
         return uids[0] if len(uids) == 1 else None
 
     # -- tests --------------------------------------------------------------

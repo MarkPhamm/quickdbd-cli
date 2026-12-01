@@ -575,3 +575,55 @@ def test_foreign_key_to_a_compiled_relation_name(tmp_path):
         ("orders", "expr_id", "many", "customers", "id", "one"),
         ("orders", "stg_id", "many", "stg_customers", "id", "one"),
     ]
+
+
+def _fk_manifest(tmp_path, nodes):
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": {n["unique_id"]: n for n in nodes}}))
+    return p
+
+
+def _fk_col(target):
+    return ("cid", "integer", [{"type": "foreign_key", "to": target, "to_columns": ["id"]}])
+
+
+def test_foreign_key_to_a_relation_in_another_schema_is_skipped(tmp_path):
+    pk = [("id", "integer", [{"type": "primary_key"}])]
+    cust = node("model.shop.customers", "customers", cols=pk)
+    cust["relation_name"] = "warehouse.live.customers"
+
+    def run_to(target):
+        orders = node("model.shop.orders", "orders", cols=[_fk_col(target)])
+        return import_dbt(_fk_manifest(tmp_path, [cust, orders]))
+
+    archive = run_to("warehouse.archive.customers")
+    assert rels(compiled(archive)) == []
+    assert archive.skipped == ["orders.cid: foreign_key target 'warehouse.archive.customers' not found"]
+    live = run_to("warehouse.live.customers")
+    assert live.skipped == [] and rels(compiled(live)) == [("orders", "cid", "many", "customers", "id", "one")]
+    assert rels(compiled(run_to("customers"))) == [("orders", "cid", "many", "customers", "id", "one")]  # unqualified
+
+
+def test_package_qualified_ref_picks_that_package(tmp_path):
+    pk = [("id", "integer", [{"type": "primary_key"}])]
+    shop = node("model.shop.customers", "customers", cols=pk)
+    crm = node("model.crm.customers", "customers", pkg="crm", cols=pk)
+    orders = node("model.shop.orders", "orders", cols=[_fk_col("ref('crm', 'customers')")])
+    p = _fk_manifest(tmp_path, [shop, crm, orders])
+    both = import_dbt(p, packages=["all"])
+    assert rels(compiled(both)) == [("orders", "cid", "many", "crm46customers", "id", "one")]  # "." encodes to 46
+    only_shop = import_dbt(p)  # crm excluded: must not fall back to shop.customers
+    assert rels(compiled(only_shop)) == []
+    assert only_shop.skipped == ["orders.cid: foreign_key target 'ref('crm', 'customers')' not found"]
+
+
+def test_package_qualified_versioned_ref(tmp_path):
+    pk = [("id", "integer", [{"type": "primary_key"}])]
+    v1 = node("model.crm.customers.v1", "customers", pkg="crm", cols=pk)
+    v2 = node("model.crm.customers.v2", "customers", pkg="crm", cols=pk)
+    v1["version"], v2["version"] = 1, 2
+    v1["fqn"], v2["fqn"] = ["crm", "customers", "v1"], ["crm", "customers", "v2"]
+    shop = node("model.shop.customers", "customers", cols=pk)
+    orders = node("model.shop.orders", "orders", cols=[_fk_col("ref('crm', 'customers', v=1)")])
+    res = import_dbt(_fk_manifest(tmp_path, [v1, v2, shop, orders]), packages=["all"])
+    assert [(r[0], r[3]) for r in rels(compiled(res))] == [("orders", "customers_v1")] and res.skipped == []
