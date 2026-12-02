@@ -518,6 +518,18 @@
     return group.map(function (x) { return x.a.t === fromT ? [x.a.c, x.b.c] : [x.b.c, x.a.c]; });
   }
 
+  /* Whether the relationship line a.ac - b.bc is one the path joins on: every column pair of a composite key, not just
+   * the first, in either direction. */
+  function onPath(steps, a, ac, b, bc) {
+    return (steps || []).some(function (st) {
+      var pairs = st.pairs && st.pairs.length ? st.pairs : [[st.from.c, st.to.c]];
+      return pairs.some(function (p) {
+        return (st.from.t === a && p[0] === ac && st.to.t === b && p[1] === bc) ||
+          (st.from.t === b && p[0] === bc && st.to.t === a && p[1] === ac);
+      });
+    });
+  }
+
   var SQL_RESERVED = ("all and any as asc between by case check column constraint create cross default delete desc distinct " +
     "drop else end exists foreign from full grant group having in index inner insert intersect into is join key left like " +
     "limit not null offset on or order outer primary references right select set table then to union unique update user " +
@@ -604,6 +616,7 @@
   root.qdbd = {
     findPath: findPath,
     stepPairs: stepPairs,
+    onPath: onPath,
     pathSql: pathSql,
     renderDrawio: renderDrawio,
     regions: regions,
