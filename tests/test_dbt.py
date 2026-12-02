@@ -602,6 +602,22 @@ def test_foreign_key_to_a_relation_in_another_schema_is_skipped(tmp_path):
     live = run_to("warehouse.live.customers")
     assert live.skipped == [] and rels(compiled(live)) == [("orders", "cid", "many", "customers", "id", "one")]
     assert rels(compiled(run_to("customers"))) == [("orders", "cid", "many", "customers", "id", "one")]  # unqualified
+    # schema.table, as the dbt docs write `{{ target.schema }}.customers (id)` (#297)
+    assert rels(compiled(run_to("live.customers"))) == [("orders", "cid", "many", "customers", "id", "one")]
+    assert rels(compiled(run_to('"LIVE"."customers"'))) == [("orders", "cid", "many", "customers", "id", "one")]
+    assert rels(compiled(run_to("archive.customers"))) == []
+
+
+def test_schema_qualified_foreign_key_matching_two_relations_is_skipped(tmp_path):
+    pk = [("id", "integer", [{"type": "primary_key"}])]
+    a = node("model.shop.customers", "customers", cols=pk)
+    a["relation_name"] = "dev.live.customers"
+    b = node("model.shop.customers_copy", "customers_copy", cols=pk)
+    b["relation_name"] = "prod.live.customers"
+    orders = node("model.shop.orders", "orders", cols=[_fk_col("live.customers")])
+    res = import_dbt(_fk_manifest(tmp_path, [a, b, orders]))
+    assert rels(compiled(res)) == []
+    assert res.skipped == ["orders.cid: foreign_key target 'live.customers' not found"]
 
 
 def test_package_qualified_ref_picks_that_package(tmp_path):
