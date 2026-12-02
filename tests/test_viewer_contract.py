@@ -104,3 +104,20 @@ def test_show_changes_keeps_one_hop_each_way():
     model = annotate_model(model_json(new), old, diff_schemas(old, new), "main")
     expr = re.search(r'ev\.target\.id === "diffonly"\) applyFilter\("(.*?)"\)', VIEWER).group(1)
     assert sorted(_select(model, expr)) == ["Line", "Order", "Sub"]
+
+
+def test_path_highlights_every_column_of_a_composite_key():
+    # only the first column pair's line was lit, though the SQL joined on both
+    text = (
+        "Region\n-\nCountryCode PK string\nRegionCode PK string\n\n"
+        "Store\n-\nid PK int\nCountryCode string FK >- Region.CountryCode\nRegionCode string FK >- Region.RegionCode\n"
+    )
+    model = model_json(compile_text(text))
+    rt = runtime()
+    rt.load("render.js")
+    steps = rt.call("qdbd.findPath", model, "Store", "Region")
+    lit = [
+        r for r in model["rels"] if rt.call("qdbd.onPath", steps, r["a"]["t"], r["a"]["c"], r["b"]["t"], r["b"]["c"])
+    ]
+    assert len(model["rels"]) == 2 and len(lit) == 2
+    assert "Q.onPath(edges, a, ac, b, bc)" in _function_body("applyFocusClasses")

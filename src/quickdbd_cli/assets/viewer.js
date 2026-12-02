@@ -255,10 +255,7 @@
       });
       vp.querySelectorAll(".e").forEach(function (el) {
         var a = el.getAttribute("data-a"), ac = el.getAttribute("data-ac"), b = el.getAttribute("data-b"), bc = el.getAttribute("data-bc");
-        var hit = edges.some(function (st) {
-          return (st.from.t === a && st.from.c === ac && st.to.t === b && st.to.c === bc) ||
-            (st.from.t === b && st.from.c === bc && st.to.t === a && st.to.c === ac);
-        });
+        var hit = Q.onPath(edges, a, ac, b, bc);
         el.classList.toggle("dim", !hit);
         el.classList.toggle("ph", hit);
       });
