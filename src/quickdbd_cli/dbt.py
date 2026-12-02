@@ -375,7 +375,13 @@ class _Importer:
                 # A qualified name falls back to its last part only if no match knows a different relation.
                 if len(parts) > 1 and self.has_relation.intersection(self.by_name.get(last, [])):
                     last = name
-                name = next((k for k in (name, "relation:" + ".".join(parts), last) if self.by_name.get(k)), name)
+                rel = "relation:" + ".".join(parts)
+                if len(parts) > 1 and not self.by_name.get(rel):  # schema.table: the tail of db.schema.table
+                    tail = "." + ".".join(parts)
+                    found = [k for k in self.by_name if k.startswith("relation:") and ("." + k[9:]).endswith(tail)]
+                    if len(found) == 1:
+                        rel = found[0]
+                name = next((k for k in (name, rel, last) if self.by_name.get(k)), name)
         uids = self.by_name.get(name, [])
         if m:  # ref() names a model, seed or snapshot, never a source of the same name
             uids = [u for u in uids if not u.startswith("source.")]
