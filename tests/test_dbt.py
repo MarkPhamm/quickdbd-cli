@@ -627,3 +627,39 @@ def test_package_qualified_versioned_ref(tmp_path):
     orders = node("model.shop.orders", "orders", cols=[_fk_col("ref('crm', 'customers', v=1)")])
     res = import_dbt(_fk_manifest(tmp_path, [v1, v2, shop, orders]), packages=["all"])
     assert [(r[0], r[3]) for r in rels(compiled(res))] == [("orders", "customers_v1")] and res.skipped == []
+
+
+def test_one_column_of_a_composite_key_is_many_to_one(tmp_path):
+    # order_items (order_id, line_no): order_id isn't unique on its own, so its FK is >-, not - (#298)
+    def table(name, cols, pk):
+        n = node(f"model.shop.{name}", name, cols=[(c, "integer", None) for c in cols])
+        n["constraints"] = [{"type": "primary_key", "columns": pk}]
+        return n
+
+    def fk(col, target, tcol):
+        return {"type": "foreign_key", "columns": [col], "to": f"ref('{target}')", "to_columns": [tcol]}
+
+    orders, users = table("orders", ["order_id"], ["order_id"]), table("users", ["id"], ["id"])
+    items = table("order_items", ["order_id", "line_no"], ["order_id", "line_no"])
+    items["constraints"].append(fk("order_id", "orders", "order_id"))
+    friends = table("friends", ["user_id", "friend_id"], ["user_id", "friend_id"])  # both point at users.id
+    friends["constraints"] += [fk("user_id", "users", "id"), fk("friend_id", "users", "id")]
+    detail = table("item_detail", ["order_id", "line_no"], ["order_id", "line_no"])  # the whole key: one-to-one
+    detail["constraints"].append(
+        {
+            "type": "foreign_key",
+            "columns": ["order_id", "line_no"],
+            "to": "ref('order_items')",
+            "to_columns": ["order_id", "line_no"],
+        }
+    )
+    nodes = {n["unique_id"]: n for n in (orders, users, items, friends, detail)}
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {}}))
+    assert sorted(rels(compiled(import_dbt(p)))) == [
+        ("friends", "friend_id", "many", "users", "id", "one"),
+        ("friends", "user_id", "many", "users", "id", "one"),
+        ("item_detail", "line_no", "one", "order_items", "line_no", "one"),
+        ("item_detail", "order_id", "one", "order_items", "order_id", "one"),
+        ("order_items", "order_id", "many", "orders", "order_id", "one"),
+    ]

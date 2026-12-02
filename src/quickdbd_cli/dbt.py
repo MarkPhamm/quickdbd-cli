@@ -439,6 +439,18 @@ class _Importer:
                 self.skipped.append(f"{self.tables[child].name}.{ccol}: foreign_key target '{target}' not found")
         count = 0
         seen = set()
+        # One column of a composite key isn't unique: a key column makes a one-to-one only when the child's columns
+        # pointing at this parent (each at a different column) cover its whole primary key.
+        to_parent: dict[tuple[str, str], dict[str, set[str]]] = {}
+        for child, ccol, parent, pcol in self._pending:
+            to_parent.setdefault((child, parent), {}).setdefault(ccol.lower(), set()).add(pcol.lower())
+
+        def whole_key(child: str, parent: str) -> bool:
+            pks = {c.name.lower() for c in self.tables[child].cols.values() if c.pk}
+            cols = to_parent[(child, parent)]
+            targets = [next(iter(cols[k])) for k in pks if len(cols.get(k, ())) == 1]
+            return len(targets) == len(pks) and len(set(targets)) == len(pks)
+
         for child, ccol, parent, pcol in self._pending:
             key = (child, ccol.lower(), parent, pcol.lower())
             if key in seen:
@@ -446,7 +458,7 @@ class _Importer:
             seen.add(key)
             c = self.tables[child].col(ccol)
             p = self.tables[parent].col(pcol)
-            op = "-" if (c.unique or c.pk) else ">-"
+            op = "-" if (c.unique or (c.pk and whole_key(child, parent))) else ">-"
             if c.fk is None:
                 c.fk = (op, parent, p.name)
             elif p.fk is None:  # one FK per column line: put the second one on the parent side
