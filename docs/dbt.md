@@ -23,7 +23,7 @@ qdbd import dbt target/manifest.json -o erd/
 | Primary keys | `primary_key` constraints, else the first column with both `unique` and `not_null` tests |
 | UNIQUE | `unique` tests and constraints |
 | Relationships | `relationships` tests (incl. dbt_utils `relationships_where`) and `foreign_key` constraints (`to` / `to_columns`, or `expression`) |
-| Cardinality | many-to-one (`>-`), or one-to-one (`-`) when the child column is unique |
+| Cardinality | many-to-one (`>-`), or one-to-one (`-`) when the child column is unique or the FK covers the child's whole primary key |
 | Documentation | model and column descriptions, shown as tooltips |
 | Tags | dbt `tags`, written as `# @dbt-tags:` comments; they colour the headers ([3.5 Tags and Colours](tags.md)) |
 
