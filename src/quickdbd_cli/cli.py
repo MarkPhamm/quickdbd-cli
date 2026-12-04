@@ -7,6 +7,7 @@ import dataclasses
 import json
 import math
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -364,6 +365,22 @@ def cmd_layout(args) -> int:
     return 0
 
 
+def _import_dbt_command(args) -> str:
+    """The `qdbd import dbt` call that writes what --check compares against: every option but --check."""
+    argv = ["qdbd", "import", "dbt", args.manifest, "-o", args.output]
+    if args.catalog:
+        argv += ["--catalog", args.catalog]
+    for name in args.package or []:
+        argv += ["--package", name]
+    for glob in args.select or []:
+        argv += ["--select", glob]
+    if args.no_sources:
+        argv.append("--no-sources")
+    if args.infer_fks:
+        argv.append("--infer-fks")
+    return shlex.join(argv)
+
+
 def cmd_import_dbt(args) -> int:
     from .dbt import DbtImportError, import_dbt, stale_files, write_result
     from .parser import compile_sources
@@ -401,8 +418,7 @@ def cmd_import_dbt(args) -> int:
             for s in stale:
                 print(f"stale: {s}", file=sys.stderr)
             print(
-                f"error: schema files are out of date; run `qdbd import dbt {args.manifest} -o {args.output}` "
-                "and commit the result",
+                f"error: schema files are out of date; run `{_import_dbt_command(args)}` and commit the result",
                 file=sys.stderr,
             )
             return 1
