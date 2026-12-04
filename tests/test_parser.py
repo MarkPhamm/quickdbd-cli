@@ -432,6 +432,26 @@ def test_multi_file_alias_across_files():
     assert s.errors == []
 
 
+def test_multi_file_alias_clash():
+    """An alias reused by another file is an error, not a silent re-link (#305)."""
+    a = "Customer as c\n-\nId PK int\n\nOrders\n-\nId PK int\nCustomerId int FK >- c.Id"
+    b = "Category as c\n-\nId PK int\n\nProduct\n-\nId PK int\nCategoryId int FK >- c.Id"
+    s = compile_sources([("a.txt", a), ("b.txt", b)])
+    assert [d.format() for d in s.errors] == [
+        "b.txt:1: error: Alias 'c' already used for table 'Customer' (defined at a.txt:1)"
+    ]
+
+
+def test_multi_file_alias_names_another_files_table():
+    a = "Account as Client\n-\nId PK int"
+    b = "Client\n-\nId PK int\n\nVisit\n-\nId PK int\nClientId int FK >- Client.Id"
+    for order in ([("a.txt", a), ("b.txt", b)], [("b.txt", b), ("a.txt", a)]):
+        s = compile_sources(order)
+        assert [d.format() for d in s.errors] == [
+            "a.txt:1: error: Alias 'Client' is the name of table 'Client' (defined at b.txt:1)"
+        ]
+
+
 def test_diagnostic_format():
     s = compile_text("T\n-\nA int foo", "x/schema.txt")
     assert s.errors[0].format() == "x/schema.txt:3: error: Unrecognized keyword 'foo'"
