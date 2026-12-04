@@ -1,6 +1,7 @@
 """`qdbd import dbt`."""
 
 import json
+import shlex
 from pathlib import Path
 
 from quickdbd_cli.cli import main
@@ -679,3 +680,18 @@ def test_one_column_of_a_composite_key_is_many_to_one(tmp_path):
         ("item_detail", "order_id", "one", "order_items", "order_id", "one"),
         ("order_items", "order_id", "many", "orders", "order_id", "one"),
     ]
+
+
+def test_check_hint_repeats_output_options(tmp_path, capsys):
+    """The suggested re-run must produce what the check compares against (#303)."""
+    out = tmp_path / "erd"
+    argv = ["import", "dbt", str(JAFFLE), "-o", str(out)]
+    opts = ["--infer-fks", "--no-sources", "--select", "stg_*", "--select", "raw orders", "--package", "jaffle_shop"]
+    assert main([*argv, "--check", *opts]) == 1
+    err = capsys.readouterr().err
+    hint = err.split("run `", 1)[1].split("`", 1)[0]
+    assert hint.startswith("qdbd import dbt ")
+    assert "--check" not in hint
+    assert main(shlex.split(hint)[1:]) == 0  # following the hint ...
+    capsys.readouterr()
+    assert main([*argv, "--check", *opts]) == 0  # ... makes the same check pass
