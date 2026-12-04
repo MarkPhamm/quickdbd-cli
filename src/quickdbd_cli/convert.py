@@ -354,6 +354,8 @@ class _QuickdbdWriter:
                 self.warn(fp.groups.get(group, 1), f"TableGroup {group}: {wanted} is taken; wrote {name}")
             self.taken.add(name)
             body = (header + [""] if not files else []) + [line for t in members for line in [*self.table(t), ""]]
+            if _case_collides(self.schema):  # QuickDBD matches names case-insensitively unless told otherwise
+                body += ["[settings]", "CaseSensitive on"]
             files[name] = re.sub(r"\n{3,}", "\n\n", "\n".join(body)).rstrip("\n") + "\n"
         return files
 
@@ -396,6 +398,18 @@ class _QuickdbdWriter:
                 out.append(f"# @tag: {', '.join(c.tags)}")
             out.append(_quickdbd_column(c, self.fks.get((t.id, c.id), [])))
         return out
+
+
+def _case_collides(schema: Schema) -> bool:
+    """Two table names/aliases, or two columns of a table, that differ only by case (fine in DBML)."""
+    names = {n for t in schema.tables.values() for n in (t.name, *t.aliases)}
+    if len({n.lower() for n in names}) < len(names):
+        return True
+    for t in schema.tables.values():
+        cols = {c.name for c in t.columns.values() if not c.virtual}
+        if len({c.lower() for c in cols}) < len(cols):
+            return True
+    return False
 
 
 def _required(card: str) -> str:

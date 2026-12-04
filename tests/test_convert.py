@@ -338,3 +338,23 @@ def test_all_caps_string_defaults_stay_strings_in_dbml(tmp_path):
     out = (tmp_path / "back.dbml").read_text()
     assert "default: 'Y'" in out and "default: 'USD'" in out
     assert "default: `CURRENT_TIMESTAMP`" in out and "default: `current_date`" in out and "default: `now()`" in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Table users {\n  id int [pk]\n}\n\nTable Users {\n  id int [pk]\n  uid int [not null, ref: > users.id]\n}\n",
+        "Table users {\n  id int [pk]\n  ID int [not null]\n  parent int [not null, ref: > users.ID]\n}\n",
+    ],
+)
+def test_names_differing_only_by_case_stay_case_sensitive(tmp_path, text):
+    """DBML is case-sensitive; the QuickDBD output must say so or it re-links (#307)."""
+    (tmp_path / "case.dbml").write_text(text)
+    out = tmp_path / "case.txt"
+    assert main(["convert", str(tmp_path / "case.dbml"), "--to", "quickdbd", "-o", str(out)]) == 0
+    assert out.read_text().rstrip().endswith("[settings]\nCaseSensitive on")
+
+
+def test_case_setting_only_when_names_collide():
+    res = conv.convert([("s.dbml", "s.dbml", TEAM)], "quickdbd", split_groups=False)
+    assert all("CaseSensitive" not in t for t in res.files.values())
