@@ -696,7 +696,15 @@ class _Resolver:
                     )
                     continue
                 s.tables[ident] = table
-            self.aliases.update(f.aliases)
+            for alias, ident in f.aliases.items():
+                first = s.tables[self.aliases[alias]] if alias in self.aliases else None
+                if first is not None and first.id != ident:  # each file is fine alone; together, one would win silently
+                    msg = (
+                        f"Alias '{alias}' already used for table '{first.name}' (defined at {first.path}:{first.line})"
+                    )
+                    self.error(f.path, f.tables[ident].line, msg)
+                    continue
+                self.aliases[alias] = ident
             s.general_comments.extend(f.general_comments)
             for tag, (color, line) in sorted(f.colors.items()):
                 if tag not in s.tag_colors:
@@ -719,6 +727,15 @@ class _Resolver:
                     self.error(
                         f.path, lines["position"], "Position differs from an earlier file; using the first", "warning"
                     )
+
+    def check_alias_names(self) -> None:
+        """An alias that is another file's table name would redirect that table's references (aliases win)."""
+        s = self.schema
+        for alias, ident in self.aliases.items():
+            owner, named = s.tables[ident], s.tables.get(encode(alias))
+            if named is not None and named.id != ident and named.path != owner.path:
+                msg = f"Alias '{alias}' is the name of table '{named.name}' (defined at {named.path}:{named.line})"
+                self.error(owner.path, owner.line, msg)
 
     def parse_token(self, text: str, rel: PendingRel) -> End | None:
         t = text.strip()
@@ -863,6 +880,7 @@ class _Resolver:
 
     def run(self) -> Schema:
         self.merge()
+        self.check_alias_names()
         self.resolve_rels()
         self.parse_layout()
         if self.dbt:
