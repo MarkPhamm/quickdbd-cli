@@ -389,8 +389,11 @@ class _QuickdbdWriter:
                     c.line, f"note: QuickDBD ends a comment at '#', so the note of {t.name}.{c.name} is cut there"
                 )
                 self.res.lost.add(("col", t.name, c.name, "doc"))
-            if c.default is not None and '"' in c.default:
-                self.warn(c.line, f"default: QuickDBD can't hold a '\"' in a default; dropped {t.name}.{c.name}'s")
+            # no '"' (the value is quoted), and the parser strips a trailing space and has no escapes (#311)
+            bad = c.default is not None and re.search(r'"|[\t\r\n]|\s$', c.default)
+            if bad:
+                what = "a '\"'" if bad.group() == '"' else "a tab, line break or trailing space"
+                self.warn(c.line, f"default: QuickDBD can't hold {what} in a default; dropped {t.name}.{c.name}'s")
                 self.res.lost.add(("col", t.name, c.name, "default"))
                 c = dataclasses.replace(c, default=None)
             out += [f"# {x}" for x in c.comments if x.strip()]
