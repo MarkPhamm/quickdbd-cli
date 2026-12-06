@@ -121,3 +121,10 @@ def test_path_highlights_every_column_of_a_composite_key():
     ]
     assert len(model["rels"]) == 2 and len(lit) == 2
     assert "Q.onPath(edges, a, ac, b, bc)" in _function_body("applyFocusClasses")
+
+
+def test_fit_keeps_clear_of_the_explorer():
+    # the explorer floats over the stage's left side and is open by default: fit centred tables under it (#309)
+    body = _function_body("fit")
+    assert 'explorer.classList.contains("collapsed")' in body
+    assert "explorer.getBoundingClientRect()" in body
