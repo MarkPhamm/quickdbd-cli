@@ -53,6 +53,7 @@ class State:
         self.model: dict = {"style": {}, "tables": [], "rels": [], "zoom": None, "position": None}
         self.positions: dict = {}
         self.diagnostics: list[dict] = []
+        self.has_errors = False  # the last compile failed: nothing is drawn, so layout saves are skipped
         self.files: list[Path] = []
         # mtimes are strings: nanosecond integers exceed JavaScript's safe integer range.
         self.mtimes: dict[str, str] = {}
@@ -90,6 +91,7 @@ class State:
         with self.lock:
             self.mtimes = mtimes
             self.diagnostics = diags
+            self.has_errors = bool(schema.errors)
             if self.base is not None and not schema.errors:
                 diff.annotate_model(model, self.base, diff.diff_schemas(self.base, schema), self.diff_base)
             if self.by_group:
@@ -145,7 +147,8 @@ class State:
             for name, xy in body.items():
                 if name in by_name:
                     self.positions[by_name[name]] = [int(xy[0]), int(xy[1])]
-            self.project.save_positions(self.model, self.positions)
+            if not self.has_errors:  # no tables are drawn then: writing would empty the sidecar (#312)
+                self.project.save_positions(self.model, self.positions)
 
     def write_file(self, path: str, text: str, base_mtime: str | None) -> tuple[int, dict]:
         target = next((f for f in self.files if display_path(f) == path), None)

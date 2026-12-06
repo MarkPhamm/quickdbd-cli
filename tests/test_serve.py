@@ -176,6 +176,26 @@ def test_errors_draw_no_tables_and_keep_saved_positions(srv):
     assert {k: tuple(v) for k, v in st["positions"].items()} == before
 
 
+def test_layout_save_during_errors_keeps_the_sidecar(srv):
+    # a drag that lands while the schema has errors posted to a model with no tables and emptied the file (#312)
+    base, state, f = srv
+    call(base, "/layout", "POST", {"Customer": [900, 900]})
+    side = f.with_name("shop.layout.json")
+    before = layout.read_sidecar(side)
+    assert before["Customer"] == (900, 900)
+    f.write_text(SCHEMA + "Broken FK >- Nope.id\n")
+    bump_mtime(f)
+    poll_once(state)
+    code, _ = call(base, "/layout", "POST", {"Customer": [900, 900]})
+    assert code == 200
+    assert layout.read_sidecar(side) == before
+    f.write_text(SCHEMA)
+    bump_mtime(f)
+    poll_once(state)
+    _, st = call(base, "/state")
+    assert {k: tuple(v) for k, v in st["positions"].items()} == before
+
+
 def test_put_file_recompiles_before_answering(srv):
     base, state, f = srv
     _, st = call(base, "/state")
