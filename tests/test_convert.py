@@ -279,6 +279,23 @@ def test_special_characters_in_defaults_and_docs():
     assert t.comments == ["path C:\\new\\table and ''' quotes"]
 
 
+@pytest.mark.parametrize("value", ["' '", "'x '", "'a\\tb'", "'a\\nb'"])
+def test_defaults_quickdbd_cannot_hold_are_dropped_with_a_warning(value):
+    # QuickDBD strips a default's trailing space and has no escapes: convert failed its self-check (#311)
+    text = f"Table t {{\n  id int [pk]\n  f char(1) [default: {value}]\n}}\n"
+    res = _roundtrip_ok([("s.dbml", "s.dbml", text)], "quickdbd")
+    assert [w.line for w in res.warnings if "default" in w.message] == [3]
+    assert compile_sources(list(res.files.items())).tables["t"].columns["f"].default is None
+
+
+def test_defaults_with_inner_or_leading_spaces_are_kept():
+    text = "Table t {\n  a varchar [default: ' x']\n  b varchar [default: 'a  b']\n}\n"
+    res = _roundtrip_ok([("s.dbml", "s.dbml", text)], "quickdbd")
+    cols = compile_sources(list(res.files.items())).tables["t"].columns
+    assert (cols["a"].default, cols["b"].default) == (" x", "a  b")
+    assert not [w for w in res.warnings if "default" in w.message]
+
+
 def test_split_puts_the_header_in_a_written_file_and_avoids_name_clashes():
     text = (
         "// Shop.\n// @color core #ff0000\nEnum s {\n  a\n}\n"
