@@ -198,11 +198,17 @@
     var b = Q.bounds(only ? Q.subset(S.vm, only) : S.vm, S.pos, S.mode), sz = stageSize(), pad = 40;
     if (S.regions && !only) b = [b[0] - 30, b[1] - 60, b[2] + 30, b[3] + 30]; // room for region borders and labels
     if (details.classList.contains("open")) sz = [Math.max(200, sz[0] - 400), sz[1]]; // the panel covers the right side
+    // The open explorer floats over the left side: start the diagram right of it while that leaves room (#309).
+    var left = 0;
+    if (explorer && !explorer.classList.contains("collapsed")) {
+      left = Math.max(0, explorer.getBoundingClientRect().right - svg.getBoundingClientRect().left + 16 - pad);
+      if (sz[0] - left < 400) left = 0;
+    }
     // Keep clear of the floating search box / toolbar at the top and, on narrow screens, the toolbar at the bottom.
-    var top = 70, bottom = stageSize()[0] <= NARROW ? 70 : pad, availH = sz[1] - top - bottom;
-    var k = Math.min((sz[0] - 2 * pad) / (b[2] - b[0]), availH / (b[3] - b[1]), 1.5);
+    var top = 70, bottom = stageSize()[0] <= NARROW ? 70 : pad, availH = sz[1] - top - bottom, availW = sz[0] - left;
+    var k = Math.min((availW - 2 * pad) / (b[2] - b[0]), availH / (b[3] - b[1]), 1.5);
     k = Math.max(k, 0.03); // same floor as manual zoom, so wide diagrams still fit a phone screen
-    glideTo({ k: k, x: (sz[0] - (b[2] - b[0]) * k) / 2 - b[0] * k, y: top + (availH - (b[3] - b[1]) * k) / 2 - b[1] * k }, animate ? 350 : 0);
+    glideTo({ k: k, x: left + (availW - (b[2] - b[0]) * k) / 2 - b[0] * k, y: top + (availH - (b[3] - b[1]) * k) / 2 - b[1] * k }, animate ? 350 : 0);
   }
 
   function zoomAt(factor, cx, cy, ms) {
