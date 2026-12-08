@@ -143,6 +143,16 @@ def _relation_parts(text: str) -> list[str]:
     ]
 
 
+_SQL_NAME = re.compile(r"[^\W\d][\w$]*")
+
+
+def _test_column(s: str) -> str:
+    """A test's column_name as a column, or "" for a SQL expression (dbt allows `(a || b)`, #317)."""
+    s = s.strip()
+    name = _strip_quotes(s)
+    return name if name != s or _SQL_NAME.fullmatch(s) else ""
+
+
 def _strip_quotes(s: str) -> str:
     s = s.strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'`[":
@@ -400,7 +410,7 @@ class _Importer:
             kw = meta.get("kwargs") or {}
             name = meta.get("name")
             child = n.get("attached_node") or self._child_from_kwargs(kw)
-            colname = _strip_quotes(kw.get("column_name") or n.get("column_name") or "")
+            colname = _test_column(kw.get("column_name") or n.get("column_name") or "")
             if not child or child not in self.tables or not colname:
                 continue
             if name == "unique":
@@ -410,7 +420,7 @@ class _Importer:
             elif name in REL_TESTS:
                 deps = [d for d in (n.get("depends_on") or {}).get("nodes", []) if d != child]
                 parent = deps[0] if deps else (self._resolve(kw.get("to", "")) or child)
-                field_name = _strip_quotes(kw.get("field") or "")
+                field_name = _test_column(kw.get("field") or "")
                 if parent not in self.tables:
                     self.skipped.append(f"{self.tables[child].name}.{colname}: parent {parent} not in selection")
                     continue

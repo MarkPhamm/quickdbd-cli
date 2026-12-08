@@ -695,3 +695,32 @@ def test_check_hint_repeats_output_options(tmp_path, capsys):
     assert main(shlex.split(hint)[1:]) == 0  # following the hint ...
     capsys.readouterr()
     assert main([*argv, "--check", *opts]) == 0  # ... makes the same check pass
+
+
+def test_tests_on_sql_expressions_add_no_columns(tmp_path):
+    # dbt documents unique/not_null on an expression to test a combination of columns (#317)
+    expr = "(country_code || '-' || order_id)"
+    m = {
+        "metadata": {"project_name": "shop"},
+        "nodes": {
+            "model.shop.orders": node(
+                "model.shop.orders", "orders", cols=[("country_code", "text", None), ("order_id", "int", None)]
+            ),
+            "model.shop.lines": node("model.shop.lines", "lines", cols=[("order_id", "int", None)]),
+            "test.u": simple("test.u", "model.shop.orders", expr, "unique"),
+            "test.n": simple("test.n", "model.shop.orders", expr, "not_null"),
+            "test.q1": simple("test.q1", "model.shop.lines", '"Line No"', "unique"),
+            "test.q2": simple("test.q2", "model.shop.lines", '"Line No"', "not_null"),
+            "test.r": test_rel("test.r", "model.shop.lines", "order_id + 0", "model.shop.orders", "order_id"),
+        },
+        "sources": {},
+    }
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps(m))
+    s = compiled(import_dbt(p))
+    orders = s.tables["orders"]
+    assert [c.name for c in orders.columns.values()] == ["country_code", "order_id"]
+    assert not any(c.pk or c.unique for c in orders.columns.values())
+    lines = s.tables["lines"]
+    assert {c.name: c.pk for c in lines.columns.values()} == {"order_id": False, "line no": True}  # quoted: a column
+    assert rels(s) == []
