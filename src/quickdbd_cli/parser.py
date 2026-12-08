@@ -753,30 +753,52 @@ class _Resolver:
         return End(table_id, col_id)
 
     def resolve_rels(self) -> None:
-        s = self.schema
-        for rel in (r for f in self.files for r in f.rels):
-            if rel.cards is None and not is_rel_type(rel.rel_type):
-                self.error(rel.path, rel.line, f"Invalid relationship description (allowed: {ALLOWED_REL})")
+        # A relationship is one written ref: a QuickDBD FK line, or every column pair of one DBML ref. Two refs are
+        # duplicates when they join the same column pairs, so composite refs may share a pair (tenant_id, #315).
+        seen: dict[frozenset, Relationship] = {}
+        for group in self._ref_groups():
+            pairs = []
+            for rel in group:
+                if rel.cards is None and not is_rel_type(rel.rel_type):
+                    self.error(rel.path, rel.line, f"Invalid relationship description (allowed: {ALLOWED_REL})")
+                    continue
+                a = self.parse_token(rel.member1, rel)
+                b = self.parse_token(rel.member2, rel)
+                if not (a and b):
+                    continue
+                for end in (a, b):
+                    if end.table in self.aliases:
+                        end.table = self.aliases[end.table]
+                    t = self.get_table(end.table, rel.case_sensitive)
+                    if t:
+                        end.table = t.id
+                a.card, b.card = rel.cards or REL_TYPES[rel.rel_type.strip()]
+                pairs.append((rel, a, b))
+            if not pairs:
                 continue
-            a = self.parse_token(rel.member1, rel)
-            b = self.parse_token(rel.member2, rel)
-            if not (a and b):
-                continue
-            for end in (a, b):
-                if end.table in self.aliases:
-                    end.table = self.aliases[end.table]
-                t = self.get_table(end.table, rel.case_sensitive)
-                if t:
-                    end.table = t.id
-            a.card, b.card = rel.cards or REL_TYPES[rel.rel_type.strip()]
-            dup = next((r for r in s.relationships if _same_rel(r, a, b)), None)
+            key = frozenset(frozenset({(a.table, a.column), (b.table, b.column)}) for _, a, b in pairs)
+            dup = seen.get(key)
             if dup:
+                rel = pairs[0][0]
                 where = f"{dup.line}" if dup.path == rel.path else f"{dup.path}:{dup.line}"
                 self.error(rel.path, rel.line, f"Relationship already defined at line {where}")
                 continue
-            r = Relationship(a, b, rel.path, rel.line, rel.composite)
-            s.relationships.append(r)
-            self.post_process(r, rel.case_sensitive, rel.names)
+            for rel, a, b in pairs:
+                r = Relationship(a, b, rel.path, rel.line, rel.composite)
+                self.schema.relationships.append(r)
+                seen.setdefault(key, r)
+                self.post_process(r, rel.case_sensitive, rel.names)
+
+    def _ref_groups(self) -> list[list[PendingRel]]:
+        """Pending relationships grouped by written ref: a composite DBML ref's column pairs are consecutive."""
+        groups: list[list[PendingRel]] = []
+        for rel in (r for f in self.files for r in f.rels):
+            last = groups[-1][-1] if groups else None
+            if rel.composite is not None and last and (last.path, last.composite) == (rel.path, rel.composite):
+                groups[-1].append(rel)
+            else:
+                groups.append([rel])
+        return groups
 
     def post_process(self, r: Relationship, cs: bool, names: tuple | None = None) -> None:
         tables = []
@@ -890,12 +912,6 @@ class _Resolver:
         diags.sort(key=lambda d: (order.get(d.path, 0), d.line))
         self.schema.diagnostics = diags
         return self.schema
-
-
-def _same_rel(r: Relationship, a: End, b: End) -> bool:
-    return (r.a.table == a.table and r.a.column == a.column and r.b.table == b.table and r.b.column == b.column) or (
-        r.a.table == b.table and r.a.column == b.column and r.b.table == a.table and r.b.column == a.column
-    )
 
 
 def compile_files(sources: list[tuple[str, str]], dbt: bool = True) -> tuple[Schema, list[FileParse]]:

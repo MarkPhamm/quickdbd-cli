@@ -375,3 +375,19 @@ def test_names_differing_only_by_case_stay_case_sensitive(tmp_path, text):
 def test_case_setting_only_when_names_collide():
     res = conv.convert([("s.dbml", "s.dbml", TEAM)], "quickdbd", split_groups=False)
     assert all("CaseSensitive" not in t for t in res.files.values())
+
+
+def test_composite_refs_sharing_a_pair_convert_to_one_fk(tmp_path):
+    # two composite refs both join tenant_id: QuickDBD gets that FK once (#315)
+    src = tmp_path / "mt.dbml"
+    src.write_text(
+        "Table addresses {\n  tenant_id int [pk]\n  id int [pk]\n}\n"
+        "Table orders {\n  tenant_id int [pk]\n  billing int\n  shipping int\n}\n"
+        "Ref: orders.(tenant_id, billing) > addresses.(tenant_id, id)\n"
+        "Ref: orders.(tenant_id, shipping) > addresses.(tenant_id, id)\n"
+    )
+    out = tmp_path / "mt.txt"
+    assert main(["convert", str(src), "--to", "quickdbd", "-o", str(out)]) == 0
+    text = out.read_text()
+    assert text.count("FK >- addresses.tenant_id") == 1
+    assert "billing int NULL FK >- addresses.id" in text and "shipping int NULL FK >- addresses.id" in text

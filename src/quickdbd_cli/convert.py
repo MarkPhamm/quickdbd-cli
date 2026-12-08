@@ -275,19 +275,26 @@ def _plan_foreign_keys(schema: Schema, written: set[str], res: ConvertResult) ->
         res.warnings.append(Diagnostic(r.path, r.line, msg, "warning"))
 
     composites: set[tuple[str, int]] = set()
+    pairs: dict[tuple, tuple] = {}  # column pair -> cards, for composite refs sharing a pair (tenant_id, #315)
     for r in schema.relationships:
         if r.path not in written or id(r) not in valid:
             continue
         if r.composite is not None and (r.path, r.composite) not in composites:
             composites.add((r.path, r.composite))
             warn(r, "composite ref: QuickDBD has no multi-column relationship; written as one FK per column")
+        key, cards = _rel_key(schema, r)
+        if key in pairs:  # one FK per column pair in QuickDBD
+            if pairs[key] != cards:
+                res.lost.add(("rel", *key))
+                warn(r, "relationship: this column pair is already linked with other cardinalities; kept the first")
+            continue
+        pairs[key] = cards
         ends = [(r.a, r.b), (r.b, r.a)]
         ca, cb = schema.tables[r.a.table].columns[r.a.column], schema.tables[r.b.table].columns[r.b.column]
         # the FK goes on the non-key end; between two keys, on the end the reader marked `.fk`, not the written order
         if ca.pk and (not cb.pk or (cb.fk and not ca.fk)):
             ends.reverse()
         ends = [e for e in ends if schema.tables[e[0].table].path in written]
-        key, _ = _rel_key(schema, r)
         if not ends:
             res.lost.add(("rel", *key))
             warn(r, "relationship: both tables are in files kept as they are; add it to one of them by hand")

@@ -174,3 +174,65 @@ def test_folder_keeps_table_with_indented_separator(tmp_path):
     files = discover([tmp_path], skipped)
     assert [f.name for f in files] == ["customers.txt", "orders.txt"]
     assert [f.name for f in skipped] == ["README.txt"]
+
+
+TENANT = """Table addresses {
+  tenant_id int [pk]
+  id int [pk]
+}
+
+Table orders {
+  tenant_id int [pk]
+  id int [pk]
+  billing_address_id int
+  shipping_address_id int
+}
+"""
+
+
+def _rels(text):
+    from quickdbd_cli.parser import compile_sources
+
+    s = compile_sources([("mt.dbml", text)])
+    return [d.format() for d in s.errors], s.relationships
+
+
+def test_composite_refs_may_share_a_column_pair():
+    # the multi-tenant pattern: both refs join on tenant_id; @dbml/parse accepts it (#315)
+    errors, rels = _rels(
+        TENANT
+        + "Ref: orders.(tenant_id, billing_address_id) > addresses.(tenant_id, id)\n"
+        + "Ref: orders.(tenant_id, shipping_address_id) > addresses.(tenant_id, id)\n"
+    )
+    assert errors == []
+    assert [(r.a.column, r.b.column, r.line) for r in rels] == [
+        ("tenant_id", "tenant_id", 12),
+        ("billing_address_id", "id", 12),
+        ("tenant_id", "tenant_id", 13),
+        ("shipping_address_id", "id", 13),
+    ]
+    assert rels[0].composite != rels[2].composite
+
+
+def test_single_ref_on_one_column_of_a_composite_ref():
+    errors, rels = _rels(
+        TENANT
+        + "Ref: orders.(tenant_id, billing_address_id) > addresses.(tenant_id, id)\n"
+        + "Ref: orders.tenant_id > addresses.tenant_id\n"
+    )
+    assert errors == []
+    assert len(rels) == 3
+
+
+def test_same_refs_twice_are_still_duplicates():
+    errors, _ = _rels(
+        TENANT
+        + "Ref: orders.(tenant_id, billing_address_id) > addresses.(tenant_id, id)\n"
+        + "Ref: addresses.(id, tenant_id) < orders.(billing_address_id, tenant_id)\n"
+        + "Ref: orders.id > addresses.id\n"
+        + "Ref: orders.id > addresses.id\n"
+    )
+    assert errors == [
+        "mt.dbml:13: error: Relationship already defined at line 12",  # once, not once per column pair
+        "mt.dbml:15: error: Relationship already defined at line 14",
+    ]
