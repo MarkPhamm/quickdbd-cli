@@ -434,3 +434,21 @@ def test_serve_rejects_out_of_range_port(tmp_path, capsys, bad):
         main(["serve", str(schema), "--port", bad, "--no-open"])
     assert e.value.code == 2
     assert "--port" in capsys.readouterr().err
+
+
+def test_table_removed_for_a_moment_keeps_its_place(srv):
+    # deleting a table and undoing it (or a save that empties the file for a moment) lost its position (#316)
+    base, state, f = srv
+    call(base, "/layout", "POST", {"Order": [900, 900]})
+    side = f.with_name("shop.layout.json")
+    f.write_text(SCHEMA.split("\nOrder")[0] + "\n")  # Order deleted
+    bump_mtime(f)
+    poll_once(state)
+    call(base, "/layout", "POST", {"Customer": [5, 5]})  # a drag while it's gone
+    assert layout.read_sidecar(side)["Order"] == (900, 900)
+    f.write_text(SCHEMA)  # and undone
+    bump_mtime(f)
+    poll_once(state)
+    _, st = call(base, "/state")
+    assert st["positions"]["Order"] == [900, 900]
+    assert st["positions"]["Customer"] == [5, 5]

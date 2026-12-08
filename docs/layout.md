@@ -20,6 +20,8 @@ It's small, sorted JSON keyed by table name. Commit it with the schema so everyo
 
 When a table appears that isn't in the layout file, qdbd places it in free space **next to the tables it's related to**. Nothing you've arranged moves. In `serve`, the new position is saved straight away.
 
+`serve` keeps the place of a table that leaves the schema, so deleting a table and undoing it, or switching branches, brings it back where it was. `qdbd layout` drops entries for tables that no longer exist.
+
 A pasted QuickDBD schema's `[layout]` section is used for tables the layout file doesn't cover.
 
 ## Starting over

@@ -108,7 +108,7 @@ class State:
             self.model = model
             self.positions = {k: [v[0], v[1]] for k, v in pos.items()}
             if not self.read_only and not schema.errors:  # the sidecar keeps every table's place
-                self.project.save_positions(model, self.positions)
+                self.project.save_positions(model, self.positions, keep_missing=True)
             self.version += 1
             self.lock.notify_all()
         if not initial:
@@ -148,7 +148,7 @@ class State:
                 if name in by_name:
                     self.positions[by_name[name]] = [int(xy[0]), int(xy[1])]
             if not self.has_errors:  # no tables are drawn then: writing would empty the sidecar (#312)
-                self.project.save_positions(self.model, self.positions)
+                self.project.save_positions(self.model, self.positions, keep_missing=True)
 
     def write_file(self, path: str, text: str, base_mtime: str | None) -> tuple[int, dict]:
         target = next((f for f in self.files if display_path(f) == path), None)
