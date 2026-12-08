@@ -134,12 +134,20 @@ class Project:
         pos = layout.resolve_positions(model, side, schema.layout, reset=reset)
         return model, {k: [v[0], v[1]] for k, v in pos.items()}
 
-    def save_positions(self, model: dict, positions: dict) -> None:
+    def save_positions(self, model: dict, positions: dict, keep_missing: bool = False) -> None:
+        """Writes the model's positions. ``keep_missing`` keeps the file's entries for tables not in the model, so
+        a table that's gone for a moment (deleted then undone, a file mid-save) comes back where it was (#316)."""
         by_name = {
             t["name"]: tuple(positions[t["id"]])
             for t in model["tables"]
             if t["id"] in positions and t.get("diff", {}).get("state") != "removed"  # gone, only drawn by a diff
         }
+        if keep_missing:
+            try:
+                kept = layout.read_sidecar(self.sidecar)
+            except layout.SidecarError:
+                kept = {}
+            by_name = {**kept, **by_name}
         layout.write_sidecar(self.sidecar, by_name)
 
 
