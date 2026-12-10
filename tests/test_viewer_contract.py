@@ -65,6 +65,14 @@ def test_filter_recomputes_the_join_path():
     assert recompute < body.find("showDetails(S.focus)")
 
 
+def test_link_without_a_path_clears_the_shown_path():
+    # Following a table-only link to the selected table kept the old path, its SQL and highlights (#253)
+    body = _function_body("readHash")
+    clear = body.find("S.path = null;")
+    assert clear != -1, "readHash must drop the current path; only the link's p restores one"
+    assert clear < body.find("select(") < body.find("findPathTo(")
+
+
 def test_show_both_tables_selects_exact_ids():
     # a name glob (spaces as ?) also matched Order_Items, and 'sales:Orders' parsed as a selector method (#247)
     m = re.search(r'ev\.target\.id === "rboth".*?\n    \}', VIEWER, re.S)
