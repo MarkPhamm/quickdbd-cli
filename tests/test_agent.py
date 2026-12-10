@@ -79,6 +79,21 @@ def test_join_path_notes_and_alternatives(ws):
     assert "AND visits_trend.as_of = visits.as_of" in team
 
 
+def test_join_path_optional_only_where_rows_can_be_lost(tmp_path):
+    (tmp_path / "s.txt").write_text(
+        "Product\n-\nProductId PK int\n\nOrderLine\n-\nId PK int\nProductId int FK >0- Product.ProductId\n"
+        "\nNote\n-\nId PK int\nProductId int NULL FK >- Product.ProductId\n"
+    )
+    ws = Workspace(tmp_path)
+
+    def step(a, b):
+        return text(ws, "join_path", **{"from": a, "to": b}).splitlines()[1]
+
+    assert "optional" not in step("OrderLine", "Product")  # every order line has exactly one product
+    assert "optional" in step("Product", "OrderLine")  # a product may have no order lines
+    assert "optional" in step("Note", "Product")  # a NULL key matches nothing
+
+
 def test_check_with_unsaved_content(ws, tmp_path):
     assert text(ws, "check_schema", project="team").startswith("OK: 1 file(s)")
     bad = (tmp_path / "team.dbml").read_text() + "\nTable broken {\n  x int [ref: > nowhere.id]\n}\n"
