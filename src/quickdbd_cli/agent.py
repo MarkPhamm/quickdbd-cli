@@ -542,14 +542,12 @@ def search_schema(ws: Workspace, args: dict) -> Result:
 
 
 def _optional(c: Compiled, st: dict) -> bool:
-    if "zero" in st["from"]["card"] or "zero" in st["to"]["card"]:
+    """Whether an inner join can drop rows of the `from` table: an end's card is how many of its rows each row of the
+    other end has, so only the `to` end's card counts, plus a NULL in the `from` side's join columns."""
+    if "zero" in st["to"]["card"]:
         return True
-    for p in st["pairs"]:
-        for side, cid in ((st["from"], p[0]), (st["to"], p[1])):
-            col = _col(c.by_id[side["t"]], cid)
-            if col and col["nullable"]:
-                return True
-    return False
+    t = c.by_id[st["from"]["t"]]
+    return any((col := _col(t, p[0])) and col["nullable"] for p in st["pairs"])
 
 
 def join_path(ws: Workspace, args: dict) -> Result:
