@@ -108,7 +108,17 @@ def test_cli_base_ref(repo, capsys):
 
 def test_cli_bad_ref(repo, capsys):
     assert main(["diff", "--base", "nope-ref", str(repo / "erd")]) == 2
-    assert "error:" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "error: unknown git ref 'nope-ref'" in err and "rev-parse" not in err
+    assert main(["diff", "--base", "origin/main", str(repo / "erd")]) == 2
+    assert "git fetch" in capsys.readouterr().err  # the usual cause: a remote branch never fetched
+
+
+def test_merge_base_of_an_unknown_ref_names_it(repo):
+    from quickdbd_cli import diff
+
+    with pytest.raises(diff.DiffError, match="unknown git ref 'nope-ref'"):
+        diff.merge_base("nope-ref", [repo / "erd"])
 
 
 def test_build_diff_base_marks_model(repo, capsys):
@@ -155,7 +165,7 @@ def test_serve_diff_base_colours_the_live_model(repo):
 
 def test_serve_bad_diff_base_is_a_clean_error(repo, capsys):
     assert main(["serve", str(repo / "erd"), "--no-open", "--port", "0", "--diff-base", "nope-ref"]) == 2
-    assert "error:" in capsys.readouterr().err
+    assert "error: unknown git ref 'nope-ref'" in capsys.readouterr().err
 
 
 def test_refs_that_look_like_options_are_refused(repo, capsys):

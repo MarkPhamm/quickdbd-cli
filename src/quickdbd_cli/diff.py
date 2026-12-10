@@ -190,17 +190,29 @@ def _toplevel(inputs: list[Path]) -> Path:
     return Path(_git(["rev-parse", "--show-toplevel"], start).strip())
 
 
+def _verify_ref(ref: str, root: Path) -> None:
+    try:
+        _git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], root)  # --quiet: git says nothing
+    except DiffError:
+        raise DiffError(
+            f"unknown git ref '{ref}': no such branch, tag or commit in this repository"
+            " (if it is a remote branch, run git fetch first)"
+        ) from None
+
+
 def merge_base(ref: str, inputs: list[Path]) -> str:
     """The commit where HEAD branched off ``ref`` (what a pull request is compared against)."""
     check_ref(ref)
-    return _git(["merge-base", ref, "HEAD"], _toplevel(inputs)).strip()
+    root = _toplevel(inputs)
+    _verify_ref(ref, root)
+    return _git(["merge-base", ref, "HEAD"], root).strip()
 
 
 def sources_at_ref(ref: str, inputs: list[Path]) -> list[tuple[str, str]]:
     """The .txt and .dbml schema files under ``inputs`` as they were at git ``ref``."""
     check_ref(ref)
     root = _toplevel(inputs)
-    _git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], root)
+    _verify_ref(ref, root)
     out: list[tuple[str, str]] = []
     seen = set()
     for p in inputs:
