@@ -1042,6 +1042,7 @@
       if ((p.get("f") || "") !== S.filter) applyFilter(p.get("f") || "", true); // else already rendered
       var name = p.get("t"), id = null;
       if (name) S.model.tables.forEach(function (t) { if (t.name === name) id = t.id; });
+      S.path = null; // the link's own path (p) is restored below; a link without one shows none (#253)
       select(id && S.shown[id] ? id : null);
       if (p.get("p") && S.focus) findPathTo(p.get("p"));
       var z = parseFloat(p.get("z")), c = (p.get("c") || "").split(",").map(Number);
