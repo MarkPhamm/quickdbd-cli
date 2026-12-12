@@ -408,6 +408,8 @@ def _raw(base, method, path, body: bytes, headers=None):
         ("POST", "/layout", b"[1]"),
         ("POST", "/layout", b'{"Customer": [1]}'),
         ("POST", "/layout", b'{"Customer": "x"}'),
+        ("POST", "/layout", b'{"Customer": [NaN, 1]}'),  # #327
+        ("POST", "/layout", b'{"Customer": [1, Infinity]}'),
         ("PUT", "/file", b"notjson"),
         ("PUT", "/file", b'{"path": "x", "text": 5}'),
     ],
