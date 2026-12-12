@@ -871,10 +871,27 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _drop_stdout() -> None:
+    """Point stdout at the null device, so flushing what is left at exit can't raise a second BrokenPipeError."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError):  # no real file descriptor (e.g. a captured stdout in tests)
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return args.func(args)
+        code = args.func(args)
+        sys.stdout.flush()  # output still in the buffer meets a closed pipe here, not at interpreter exit
+        return code
+    except BrokenPipeError:
+        # The reader stopped early (`qdbd path … | head -1`): what it read is fine, so no message. Exit like a
+        # process killed by SIGPIPE, as `cat` or `git log` piped into head do.
+        _drop_stdout()
+        return 141
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
