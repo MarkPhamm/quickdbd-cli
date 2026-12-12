@@ -98,7 +98,7 @@ Hand-tagging is for proposals. To get added, removed and changed columns from gi
 `tag:` works like dbt's tag selector, in the page's filter box and with `-s`:
 
 ```bash
-qdbd build erd/ -s 'tag:fact+1' -o facts.html     # fact tables and the tables they reference
+qdbd build erd/ -s '1+tag:fact' -o facts.html     # fact tables and the tables they reference
 qdbd export erd/ -s 'tag:dim' -o dims.png
 ```
 
