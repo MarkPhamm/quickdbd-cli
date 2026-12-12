@@ -233,7 +233,7 @@ def _handler(state: State, title: str):
                 try:
                     body = self._body()
                     for xy in body.values():
-                        if not (isinstance(xy, list) and len(xy) == 2 and all(isinstance(v, int | float) for v in xy)):
+                        if not (isinstance(xy, list) and len(xy) == 2 and all(layout.is_coord(v) for v in xy)):
                             raise ValueError("positions are [x, y]")
                 except ValueError as e:
                     return self._json(400, {"error": f"bad request: {e}"})

@@ -526,7 +526,12 @@ def test_non_utf8_schema_is_a_clean_error(tmp_path, capsys, cmd):
 
 @pytest.mark.parametrize(
     "text, message",
-    [("{", "not valid JSON"), ('{"tables": {"A": {"x": 1}}}', "table 'A' has no \"y\" position")],
+    [
+        ("{", "not valid JSON"),
+        ('{"tables": {"A": {"x": 1}}}', "table 'A' has no \"y\" position"),
+        ('{"tables": {"A": {"x": NaN, "y": 1}}}', "table 'A' has no \"x\" position"),  # #327
+        ('{"tables": {"A": {"x": 1, "y": 1e999}}}', "table 'A' has no \"y\" position"),
+    ],
 )
 def test_broken_sidecar_is_a_clean_error(tmp_path, capsys, text, message):
     f = tmp_path / "s.txt"

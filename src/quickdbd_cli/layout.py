@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -243,6 +244,11 @@ class SidecarError(ValueError):
     """A layout sidecar that can't be read; the message names the file."""
 
 
+def is_coord(v: object) -> bool:
+    """A usable x or y: a finite number (JSON also reads NaN and Infinity, which can't become pixels)."""
+    return isinstance(v, int | float) and math.isfinite(v)
+
+
 def read_sidecar(path: Path) -> dict[str, tuple[int, int]]:
     """Returns {table name: (x, y)}. Raises SidecarError for a broken file, which is left as it is."""
     if not path.exists():
@@ -257,7 +263,7 @@ def read_sidecar(path: Path) -> dict[str, tuple[int, int]]:
     out = {}
     for name, v in tables.items():
         for axis in ("x", "y"):
-            if not isinstance(v, dict) or not isinstance(v.get(axis), (int, float)):
+            if not isinstance(v, dict) or not is_coord(v.get(axis)):
                 raise SidecarError(f'{path}: table {name!r} has no "{axis}" position')
         out[name] = (int(v["x"]), int(v["y"]))
     return out
