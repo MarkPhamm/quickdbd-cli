@@ -161,3 +161,4 @@ Runs an [MCP](https://modelcontextprotocol.io) server on stdin/stdout, so AI age
 | 0 | success |
 | 1 | schema errors, no matching tables, no path, or (`diff --exit-code`) changes found |
 | 2 | bad arguments, missing files, git errors, or `share` turned off, not confirmed or failing to upload |
+| 141 | the program reading the output stopped early (`qdbd path … \| head -1`); nothing is reported |

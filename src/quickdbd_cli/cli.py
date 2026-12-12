@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import errno
 import json
 import math
 import os
 import shlex
+import stat
 import sys
 from pathlib import Path
 
@@ -871,10 +873,35 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _reader_gone(e: OSError) -> bool:
+    """Whether writing stdout failed because the program reading it exited. Windows reports that as EINVAL with no
+    file name, not BrokenPipeError, so there it also has to be stdout that is a pipe."""
+    if isinstance(e, BrokenPipeError):
+        return True
+    if os.name != "nt" or e.errno != errno.EINVAL or e.filename is not None:
+        return False
+    try:
+        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
+    except (OSError, ValueError):
+        return False
+
+
+def _drop_stdout() -> None:
+    """Point stdout at the null device, so flushing what is left at exit can't fail again."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError):  # no real file descriptor (e.g. a captured stdout in tests)
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return args.func(args)
+        code = args.func(args)
+        sys.stdout.flush()  # output still in the buffer meets a closed pipe here, not at interpreter exit
+        return code
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -882,6 +909,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except OSError as e:  # e.g. an output path that is a folder, or not writable
+        if _reader_gone(e):
+            # The reader stopped early (`qdbd path … | head -1`): what it read is fine, so no message. Exit like a
+            # process killed by SIGPIPE, as `cat` or `git log` piped into head do.
+            _drop_stdout()
+            return 141
         print(f"error: {e.strerror or e}: {e.filename}" if e.filename else f"error: {e}", file=sys.stderr)
         return 2
 

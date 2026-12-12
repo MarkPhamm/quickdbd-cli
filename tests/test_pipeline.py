@@ -618,3 +618,24 @@ def test_check_json_strict_reports_warnings_as_errors(tmp_path, capsys):
     strict = json.loads(capsys.readouterr().out)
     assert (strict["ok"], strict["errors"], strict["warnings"]) == (False, 1, 0)
     assert strict["diagnostics"][0]["severity"] == "error"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["check", "--format", "json", "--symbols", str(SYNTH)],  # more than a pipe buffer: fails mid-write
+        ["path", str(SAMPLE), "--from", "Customer", "--to", "Product"],  # fits the buffer: fails at the flush
+    ],
+)
+def test_a_reader_that_stops_early_is_not_an_error(args):
+    """`qdbd … | head -1` (#326): no 'Broken pipe' message, and not exit 2 (bad arguments)."""
+    import subprocess
+    import sys
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "quickdbd_cli", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    proc.stdout.close()  # the reader is gone before (or while) qdbd writes
+    err = proc.stderr.read().decode()
+    assert proc.wait(timeout=120) == 141, err
+    assert err == ""
