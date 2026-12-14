@@ -263,6 +263,7 @@ class Stmt:
 
 
 _OPEN, _CLOSE = "([", ")]"
+_CLOSER = {"(": ")", "[": "]", "{": "}"}  # `{` too: `use { ... }` lists are brace-aware
 
 
 class _Scanner:
@@ -351,7 +352,7 @@ class _Scanner:
                 break
             if tok.kind in "{}" and not braces:
                 if depth:
-                    self.fp.error(depth[-1].line, f"Missing '{_CLOSE[_OPEN.index(depth[-1].kind)]}'")
+                    self.fp.error(depth[-1].line, f"Missing '{_CLOSER[depth[-1].kind]}'")
                 break
             if tok.kind == "nl" and not depth:
                 break
@@ -367,7 +368,7 @@ class _Scanner:
             if tok.kind != "nl":
                 toks.append(tok)
         if depth and self.peek().kind == "eof":
-            self.fp.error(depth[-1].line, f"Missing '{_CLOSE[_OPEN.index(depth[-1].kind)]}'")
+            self.fp.error(depth[-1].line, f"Missing '{_CLOSER[depth[-1].kind]}'")
         return toks
 
     def statement(self, top: bool = False) -> Stmt | None:
@@ -389,7 +390,7 @@ class _Scanner:
                 break
             if tok.kind in "{}":
                 if depth:  # an unclosed `(` or `[`: report it, end the statement here
-                    self.fp.error(depth[-1].line, f"Missing '{_CLOSE[_OPEN.index(depth[-1].kind)]}'")
+                    self.fp.error(depth[-1].line, f"Missing '{_CLOSER[depth[-1].kind]}'")
                     depth = []
                 if tok.kind == "}":
                     break
@@ -418,7 +419,7 @@ class _Scanner:
             if tok.kind != "nl":
                 toks.append(tok)
         if depth:
-            self.fp.error(depth[-1].line, f"Missing '{_CLOSE[_OPEN.index(depth[-1].kind)]}'")
+            self.fp.error(depth[-1].line, f"Missing '{_CLOSER[depth[-1].kind]}'")
         if not toks:
             return None
         return Stmt("field", toks, first.line, toks[-1].line)
