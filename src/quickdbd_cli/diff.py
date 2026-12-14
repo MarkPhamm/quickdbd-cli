@@ -156,22 +156,30 @@ def diff_schemas(old: Schema, new: Schema) -> SchemaDiff:
 # --------------------------------------------------------------------------- reading a git ref
 
 
-def _git(args: list[str], cwd: Path) -> str:
+def _git_bytes(args: list[str], cwd: Path) -> bytes:
     try:
-        r = subprocess.run(
-            ["git", *args],
-            cwd=cwd,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
+        r = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, check=False)
     except FileNotFoundError:
         raise DiffError("git is not installed") from None
     if r.returncode != 0:
-        raise DiffError(r.stderr.strip() or f"git {' '.join(args)} failed")
+        raise DiffError(_text(r.stderr, "replace").strip() or f"git {' '.join(args)} failed")
     return r.stdout
+
+
+def _text(b: bytes, errors: str = "strict") -> str:
+    return b.decode("utf-8", errors).replace("\r\n", "\n").replace("\r", "\n")  # universal newlines, as on disk
+
+
+def _git(args: list[str], cwd: Path) -> str:
+    return _text(_git_bytes(args, cwd), "replace")
+
+
+def _show(ref: str, f: str, root: Path) -> str:
+    """A file's text at ``ref``; one that isn't UTF-8 is an error, as it is on disk (``project.read_source``)."""
+    try:
+        return _text(_git_bytes(["show", f"{ref}:{f}"], root))
+    except UnicodeDecodeError:
+        raise DiffError(f"{f} at {ref}: not valid UTF-8 text (save the file as UTF-8)") from None
 
 
 def check_ref(ref: str) -> None:
@@ -222,7 +230,7 @@ def sources_at_ref(ref: str, inputs: list[Path]) -> list[tuple[str, str]]:
             if not f or f in seen or not (f == rel or f.lower().endswith((".txt", ".dbml"))):
                 continue
             seen.add(f)
-            out.append((f, _git(["show", f"{ref}:{f}"], root)))
+            out.append((f, _show(ref, f, root)))
     return out
 
 

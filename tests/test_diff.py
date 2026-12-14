@@ -114,6 +114,19 @@ def test_cli_bad_ref(repo, capsys):
     assert "git fetch" in capsys.readouterr().err  # the usual cause: a remote branch never fetched
 
 
+def test_base_file_not_utf8_is_an_error(repo, capsys):
+    core = repo / "erd" / "core.txt"
+    core.write_bytes(b"# Caf\xe9\n" + OLD.encode())
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "latin-1"], cwd=repo, check=True
+    )
+    core.write_text("# Caf\u00e9\n" + OLD, encoding="utf-8")
+    assert main(["diff", "--base", "HEAD", str(repo / "erd")]) == 2
+    assert capsys.readouterr().err.strip() == (
+        "error: erd/core.txt at HEAD: not valid UTF-8 text (save the file as UTF-8)"
+    )
+
+
 def test_merge_base_of_an_unknown_ref_names_it(repo):
     from quickdbd_cli import diff
 
