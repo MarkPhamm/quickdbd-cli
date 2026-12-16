@@ -653,10 +653,15 @@ def import_dbt(
     return ImportResult(files, len(imp.tables), rels, imp.skipped, imp.inferred, no_columns, catalog is not None)
 
 
+def is_single_file(out: Path) -> bool:
+    """``-o schema.txt`` (any case, as folders read ``A.TXT``) is one file; anything else is a directory."""
+    return out.suffix.lower() == ".txt"
+
+
 def write_result(result: ImportResult, out: Path) -> list[Path]:
     """Write to a .txt file, or into a directory (one file per group). Stale generated files are removed."""
     written: list[Path] = []
-    if out.suffix == ".txt":
+    if is_single_file(out):
         if len(result.files) != 1:
             raise DbtImportError("--split needs a directory for -o")
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -676,7 +681,7 @@ def write_result(result: ImportResult, out: Path) -> list[Path]:
 
 def stale_files(result: ImportResult, out: Path) -> list[str]:
     """What `write_result` would change: files that differ, are missing, or would be removed. Empty = up to date."""
-    if out.suffix == ".txt":
+    if is_single_file(out):
         text = next(iter(result.files.values()))
         if not out.exists():
             return [f"{out} (missing)"]

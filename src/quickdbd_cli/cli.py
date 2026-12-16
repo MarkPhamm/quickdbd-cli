@@ -384,11 +384,11 @@ def _import_dbt_command(args) -> str:
 
 
 def cmd_import_dbt(args) -> int:
-    from .dbt import DbtImportError, import_dbt, stale_files, write_result
+    from .dbt import DbtImportError, import_dbt, is_single_file, stale_files, write_result
     from .parser import compile_sources
 
     out = Path(args.output)
-    split = out.suffix != ".txt"
+    split = not is_single_file(out)
     try:
         result = import_dbt(
             Path(args.manifest),
