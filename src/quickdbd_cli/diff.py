@@ -15,6 +15,7 @@ from pathlib import Path
 from .measure import STYLE, model_json, row_width
 from .model import VIRTUAL_FIELD, Column, Relationship, Schema
 from .parser import compile_sources
+from .project import is_notes
 
 COL_FIELDS = ("type", "pk", "fk", "nullable", "unique", "index", "identity", "default")
 
@@ -174,10 +175,16 @@ def _git(args: list[str], cwd: Path) -> str:
     return _text(_git_bytes(args, cwd), "replace")
 
 
-def _show(ref: str, f: str, root: Path) -> str:
-    """A file's text at ``ref``; one that isn't UTF-8 is an error, as it is on disk (``project.read_source``)."""
+def _show(ref: str, f: str, root: Path, folder: bool = False) -> str | None:
+    """A file's text at ``ref``; one that isn't UTF-8 is an error, as it is on disk (``project.read_source``).
+
+    With ``folder`` (found by listing a folder, not named), a README or notes file gives None: ``discover``
+    skips those on disk, so the base side must too."""
+    data = _git_bytes(["show", f"{ref}:{f}"], root)
+    if folder and is_notes(f.rsplit("/", 1)[-1], _text(data, "replace")):
+        return None
     try:
-        return _text(_git_bytes(["show", f"{ref}:{f}"], root))
+        return _text(data)
     except UnicodeDecodeError:
         raise DiffError(f"{f} at {ref}: not valid UTF-8 text (save the file as UTF-8)") from None
 
@@ -230,7 +237,9 @@ def sources_at_ref(ref: str, inputs: list[Path]) -> list[tuple[str, str]]:
             if not f or f in seen or not (f == rel or f.lower().endswith((".txt", ".dbml"))):
                 continue
             seen.add(f)
-            out.append((f, _show(ref, f, root)))
+            text = _show(ref, f, root, folder=f != rel)
+            if text is not None:
+                out.append((f, text))
     return out
 
 

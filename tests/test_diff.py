@@ -106,6 +106,16 @@ def test_cli_base_ref(repo, capsys):
     assert "1 table(s) added, 1 removed, 2 changed; 1 relationship(s) added, 0 removed" in out
 
 
+def test_base_skips_notes_files_like_the_working_tree(repo, capsys):
+    # a folder's README/notes .txt is skipped on both sides; named on the command line, it is still parsed
+    assert main(["diff", "--base", "main", str(repo)]) == 0
+    captured = capsys.readouterr()
+    assert "has 1 error(s)" not in captured.err
+    assert "1 table(s) added, 1 removed, 2 changed" in captured.out
+    assert main(["diff", "--base", "main", str(repo / "notes.txt")]) == 0
+    assert "main has 1 error(s)" in capsys.readouterr().err
+
+
 def test_cli_bad_ref(repo, capsys):
     assert main(["diff", "--base", "nope-ref", str(repo / "erd")]) == 2
     err = capsys.readouterr().err
