@@ -128,9 +128,14 @@ def _yaml(path: Path, root: Path) -> object:
         raise DbtError(f"{where}: invalid YAML ({getattr(e, 'problem', None) or e})") from None
 
 
+def named_root(path: Path) -> Path:
+    """The folder a `# @dbt:` path names (its folder, or its dbt_project.yml), whether or not it is a project yet."""
+    return path.parent if path.name == "dbt_project.yml" else path
+
+
 def find_root(path: Path) -> Path:
     """The dbt project a `# @dbt:` path names: its folder, or its dbt_project.yml."""
-    root = path.parent if path.name == "dbt_project.yml" else path
+    root = named_root(path)
     if not (root / "dbt_project.yml").is_file():
         raise DbtError(f"no dbt_project.yml in {root}")
     return root
@@ -179,6 +184,8 @@ def _walk(dirs: list[Path], suffixes: tuple[str, ...]) -> list[Path]:
 
 def watched_files(root: Path) -> list[Path]:
     """Every file `load_project` reads (or may read once it exists), for `qdbd serve`'s change polling."""
+    if not (root / "dbt_project.yml").is_file():  # not a project (yet): watch for its dbt_project.yml (#252)
+        return [root / "dbt_project.yml"]
     kinds, doc_dirs = _paths(root)
     return [root / "dbt_project.yml", *_walk([d for ds in kinds.values() for d in ds] + doc_dirs, WATCHED)]
 

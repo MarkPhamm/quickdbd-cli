@@ -211,3 +211,17 @@ def test_dbt_yml_edits_reach_a_running_server(tmp_path, monkeypatch):
     os.utime(yml, ns=(old + 10**9, old + 10**9))  # a coarse filesystem clock could leave the mtime unchanged
     out = text(ws, "describe_tables", tables=["orders"])
     assert "Changed." in out and "Order total" not in out
+
+
+def test_restored_dbt_project_reaches_a_running_server(tmp_path, monkeypatch):
+    # A missing dbt_project.yml left no root to watch, so restoring it went unnoticed until a restart (#252)
+    monkeypatch.chdir(tmp_path)
+    proj = copy("tests/fixtures/dbt-yml", tmp_path)
+    cfg = proj / "dbt_project.yml"
+    cfg.rename(proj / "dbt_project.yml.bak")
+    ws = Workspace(proj)
+    assert "no dbt_project.yml" in text(ws, "check_schema")
+    assert "Order total, in cents." not in text(ws, "describe_tables", tables=["orders"])
+    (proj / "dbt_project.yml.bak").rename(cfg)
+    assert "no dbt_project.yml" not in text(ws, "check_schema")
+    assert "Order total, in cents." in text(ws, "describe_tables", tables=["orders"])

@@ -261,6 +261,24 @@ def test_serve_reloads_when_the_yml_changes(tmp_path):
         server.server_close()
 
 
+def test_serve_reloads_when_the_dbt_project_is_restored(tmp_path):
+    # a missing dbt_project.yml left serve nothing to watch, so restoring it never reloaded (#252)
+    work = tmp_path / "w"
+    shutil.copytree(FIXTURE, work)
+    (work / "dbt_project.yml").rename(work / "dbt_project.yml.bak")
+    server, state = make_server(Project.open([work / "erd"]), port=0)
+    try:
+        assert any("no dbt_project.yml" in d["message"] for d in state.diagnostics)
+        assert not poll_once(state)
+        (work / "dbt_project.yml.bak").rename(work / "dbt_project.yml")
+        assert poll_once(state)
+        assert not any(d["severity"] == "error" for d in state.diagnostics)
+        docs = {t["name"]: t.get("doc") for t in state.model["tables"]}
+        assert docs["customers"] == "One row per customer."
+    finally:
+        server.server_close()
+
+
 @pytest.mark.parametrize("value", ["5", "true", "{a: 1}", "[1, null]"])
 def test_scalar_or_odd_tags_do_not_crash(tmp_path, value, capsys):
     shutil.copytree(FIXTURE, tmp_path / "p")
