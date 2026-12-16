@@ -28,12 +28,17 @@ def read_source(f: Path) -> str:
         raise SourceError(f"{display_path(f)}: not valid UTF-8 text (save the file as UTF-8)") from None
 
 
+def is_notes(name: str, text: str) -> bool:
+    """A non-empty .txt with no table that isn't DBML: a README or notes file, not a schema.
+
+    Folders skip these on disk (``discover``) and at a git ref (``diff.sources_at_ref``) alike."""
+    return (
+        name.lower().endswith(".txt") and bool(text.strip()) and not has_table(text) and syntax_of(name, text) != "dbml"
+    )
+
+
 def _is_notes(f: Path) -> bool:
-    """A non-empty .txt with no table that isn't DBML: a README or notes file, not a schema."""
-    if f.suffix.lower() != ".txt":
-        return False
-    text = f.read_text(encoding="utf-8", errors="replace")
-    return bool(text.strip()) and not has_table(text) and syntax_of(f.name, text) != "dbml"
+    return f.suffix.lower() == ".txt" and is_notes(f.name, f.read_text(encoding="utf-8", errors="replace"))
 
 
 def discover(inputs: list[Path], skipped: list[Path] | None = None) -> list[Path]:
