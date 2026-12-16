@@ -225,6 +225,14 @@ def test_use_warns_and_renamed_import_errors():
     assert [d.line for d in errors(schema)] == [1]
 
 
+@pytest.mark.parametrize("text", ["use {\n  table users\n", "Table a {\n  id int\n}\nreuse {\n"])
+def test_unclosed_use_block_is_an_error(text):
+    _, schema = compile_dbml(text)
+    assert [(d.line, d.message) for d in errors(schema)] == [
+        (text.count("\n", 0, text.index("use {")) + 1, "Missing '}'")
+    ]
+
+
 def test_unmodelled_recorded():
     text = """\
 Enum status {
