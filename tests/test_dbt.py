@@ -4,6 +4,8 @@ import json
 import shlex
 from pathlib import Path
 
+import pytest
+
 from quickdbd_cli.cli import main
 from quickdbd_cli.dbt import HEADER, import_dbt, norm_type, quote, write_result
 from quickdbd_cli.parser import compile_sources, encode
@@ -436,6 +438,19 @@ def test_empty_selection_is_an_error_and_keeps_files(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "package nope" in err and "jaffle_shop" in err
     assert not (tmp_path / "one.txt").exists()
+
+
+@pytest.mark.parametrize("name", ["schema.TXT", "schema.TxT"])
+def test_uppercase_txt_output_is_one_file(tmp_path, capsys, name):
+    # folders read A.TXT as a schema file (#240) and the extension treats it as one file: so does -o (#277)
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(tmp_path / "schema.txt")]) == 0
+    out = tmp_path / name
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(out)]) == 0
+    assert out.is_file()
+    assert out.read_text(encoding="utf-8") == (tmp_path / "schema.txt").read_text(encoding="utf-8")
+    capsys.readouterr()
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(out), "--check"]) == 0
+    assert "Up to date" in capsys.readouterr().out
 
 
 def test_versioned_models_get_one_table_per_version(tmp_path):
