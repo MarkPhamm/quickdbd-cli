@@ -892,9 +892,10 @@ class _Resolver:
         for f, other, ln in named[1:]:
             if other.resolve() != path.resolve():
                 self.error(f.path, ln, f"@dbt names a different dbt project than {first.path}:{line}")
+        # set first, even when it has no dbt_project.yml yet: `qdbd serve` and `qdbd mcp` watch it while broken
+        self.schema.dbt_root = dbtyml.named_root(path)
         try:
-            self.schema.dbt_root = dbtyml.find_root(path)  # set first: `qdbd serve` watches it even while broken
-            project = dbtyml.load_project(self.schema.dbt_root)
+            project = dbtyml.load_project(dbtyml.find_root(path))
         except (dbtyml.DbtError, OSError) as e:
             self.error(first.path, line, f"dbt: {e}")
             return
