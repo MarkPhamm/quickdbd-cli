@@ -35,7 +35,7 @@ _TYPE_ALIASES = {
 }
 
 
-_ENTITY = re.compile(r"^(.+?)(_id|_key|_sk|Id|ID|Key)$")
+_ENTITY = re.compile(r"^(.+?)((?i:_id|_key|_sk)|Id|ID|Key)$")  # CUSTOMER_KEY too: Snowflake upper-cases
 _LAYERS = ("staging_", "stg_", "int_", "base_", "raw_", "src_", "dim_", "fct_", "fact_", "mart_", "d_", "f_")
 
 

@@ -306,6 +306,33 @@ def test_infer_rules(tmp_path):
     assert not any(x.startswith(("dim_category.", "dim_stores.")) for x in inferred)
 
 
+def test_infer_upper_case_key_suffixes(tmp_path):
+    # Snowflake catalogs give upper-case names: CUSTOMER_KEY / DATE_SK were never matched (#342)
+    def m(name, cols, pk):
+        return node(
+            f"model.shop.{name}", name, cols=[(c, "int", [{"type": "primary_key"}] if c == pk else None) for c in cols]
+        )
+
+    nodes = {
+        n["unique_id"]: n
+        for n in (
+            m("dim_customers", ["CUSTOMER_KEY"], "CUSTOMER_KEY"),
+            m("dim_dates", ["DATE_SK"], "DATE_SK"),
+            m("dim_stores", ["STORE_ID"], "STORE_ID"),
+            m("fct_orders", ["ORDER_ID", "CUSTOMER_KEY", "DATE_SK", "STORE_ID", "VALID"], "ORDER_ID"),
+        )
+    }
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"metadata": {"project_name": "shop"}, "nodes": nodes, "sources": {}}))
+    res = import_dbt(p, infer_fks=True)
+    compiled(res)
+    assert sorted(res.inferred) == [
+        "fct_orders.CUSTOMER_KEY -> dim_customers.CUSTOMER_KEY",
+        "fct_orders.DATE_SK -> dim_dates.DATE_SK",
+        "fct_orders.STORE_ID -> dim_stores.STORE_ID",
+    ]
+
+
 def test_infer_never_links_two_tables_both_ways(tmp_path):
     # Two tables named after the same entity, each with the other's key column: link them once, not twice
     # (a second, reverse relationship made the generated schema fail to compile).
