@@ -674,9 +674,23 @@ def write_result(result: ImportResult, out: Path) -> list[Path]:
         written.append(p)
     keep = {p.name for p in written}
     for old in out.glob("*.txt"):
-        if old.name not in keep and old.read_text(encoding="utf-8").startswith(HEADER):
+        if old.name not in keep and _generated(old):
             old.unlink()
     return written
+
+
+def _read(path: Path) -> str:
+    # the user's own files in the folder may not be UTF-8; undecodable bytes never match generated text
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _generated(path: Path) -> bool:
+    """Whether a file was written by `qdbd import dbt`."""
+    return _read(path).startswith(HEADER)
+
+
+def _same_text(path: Path, text: str) -> bool:
+    return _read(path) == text
 
 
 def stale_files(result: ImportResult, out: Path) -> list[str]:
@@ -685,16 +699,16 @@ def stale_files(result: ImportResult, out: Path) -> list[str]:
         text = next(iter(result.files.values()))
         if not out.exists():
             return [f"{out} (missing)"]
-        return [] if out.read_text(encoding="utf-8") == text else [f"{out} (out of date)"]
+        return [] if _same_text(out, text) else [f"{out} (out of date)"]
     problems = []
     for name, text in sorted(result.files.items()):
         p = out / name
         if not p.exists():
             problems.append(f"{p} (missing)")
-        elif p.read_text(encoding="utf-8") != text:
+        elif not _same_text(p, text):
             problems.append(f"{p} (out of date)")
     if out.is_dir():
         for old in sorted(out.glob("*.txt")):
-            if old.name not in result.files and old.read_text(encoding="utf-8").startswith(HEADER):
+            if old.name not in result.files and _generated(old):
                 problems.append(f"{old} (no longer generated)")
     return problems

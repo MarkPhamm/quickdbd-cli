@@ -341,6 +341,25 @@ def test_check_mode(tmp_path, capsys):
     assert "no longer generated" in capsys.readouterr().err
 
 
+def test_own_non_utf8_file_in_the_output_folder_is_kept(tmp_path, capsys):
+    # the stale-file scan read every *.txt as UTF-8 and crashed on the user's own Latin-1 notes (#341)
+    out = tmp_path / "erd"
+    out.mkdir()
+    (out / "notes.txt").write_bytes(b"# caf\xe9 notes\n")
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(out)]) == 0
+    assert (out / "notes.txt").read_bytes() == b"# caf\xe9 notes\n"
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(out), "--check"]) == 0
+    assert "Up to date" in capsys.readouterr().out
+    generated = sorted(p for p in out.glob("*.txt") if p.name != "notes.txt")[0]
+    generated.write_bytes(b"\xff" + generated.read_bytes())  # a damaged generated file is out of date, not a crash
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(out), "--check"]) == 1
+    assert "(out of date)" in capsys.readouterr().err
+    single = tmp_path / "schema.txt"
+    single.write_bytes(b"\xff")
+    assert main(["import", "dbt", str(JAFFLE), "-o", str(single), "--check"]) == 1
+    assert "(out of date)" in capsys.readouterr().err
+
+
 def test_layer_names():
     from quickdbd_cli.dbt import _layer
 
