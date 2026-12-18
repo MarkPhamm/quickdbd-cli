@@ -136,3 +136,12 @@ def test_fit_keeps_clear_of_the_explorer():
     body = _function_body("fit")
     assert 'explorer.classList.contains("collapsed")' in body
     assert "explorer.getBoundingClientRect()" in body
+
+
+def test_removed_table_has_no_editor_link():
+    # a removed table's file:line is in the base revision; revealing it opened a missing file or another table (#285)
+    assert re.search(r'function removedAtBase\(t\) \{ return !!\(t\.diff && t\.diff\.state === "removed"', VIEWER)
+    details = _function_body("showDetails")
+    assert details.find("if (removedAtBase(t))") < details.find('class="reveal"'), "no link for a removed table"
+    m = re.search(r"var reveal = function \(id\) \{.*?\n    \};", VIEWER, re.S)
+    assert m and "!removedAtBase(t)" in m.group(0), "double-click must not reveal a removed table either"

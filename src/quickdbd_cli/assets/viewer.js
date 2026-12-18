@@ -721,6 +721,7 @@
       (cid && cid !== "qdbdvirtualfield" ? "." + Q.esc(colName(t, cid)) : "");
   }
   /* mine: {t, c, card} of this table; other: the far end. */
+  function removedAtBase(t) { return !!(t.diff && t.diff.state === "removed" && S.model.diff); }
   function refItem(t, mine, other) {
     return "<li>" + colLabel(t, mine.c) + " &rarr; " + link(other.t, other.c) +
       '<span class="card">' + CARD[mine.card] + ":" + CARD[other.card] + "</span></li>";
@@ -745,7 +746,10 @@
     if (t.aliases.length) meta.push("as " + Q.esc(t.aliases.join(", ")));
     if (t.file) {
       var where = Q.esc(t.file) + ":" + t.line;
-      meta.push(data.embed ? '<a class="reveal" title="Open in the editor">' + where + "</a>" : where);
+      // a removed table's file and line are in the base revision, not the working tree: no editor link (#285)
+      if (removedAtBase(t)) where += " at " + Q.esc(S.model.diff.base);
+      else if (data.embed) where = '<a class="reveal" title="Open in the editor">' + where + "</a>";
+      meta.push(where);
     }
     if (meta.length) out.push('<div class="meta">' + meta.join(" &middot; ") + "</div>");
     if (t.tags) {
@@ -939,7 +943,7 @@
     };
     var reveal = function (id) {
       var t = byId[id];
-      if (t && t.file) window.parent.postMessage({ type: "qdbd.reveal", file: t.file, line: t.line }, "*");
+      if (t && t.file && !removedAtBase(t)) window.parent.postMessage({ type: "qdbd.reveal", file: t.file, line: t.line }, "*");
     };
     svg.addEventListener("dblclick", function (ev) {
       var g = ev.target.closest(".t");
