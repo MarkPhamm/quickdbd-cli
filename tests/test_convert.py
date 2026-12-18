@@ -343,6 +343,28 @@ def test_numeric_defaults_dbml_cannot_read_bare_are_quoted(value):
     assert schema.tables["a"].columns["r"].default == value
 
 
+@pytest.mark.parametrize(
+    ("value", "dbml"),
+    [
+        ("01234", "'01234'"),
+        ("0049", "'0049'"),
+        ("-007", "'-007'"),
+        ("00.5", "'00.5'"),
+        ("0", "0"),
+        ("0.5", "0.5"),
+        ("-0.5", "-0.5"),
+        ("10", "10"),
+        ("1e3", "1e3"),
+    ],
+)
+def test_leading_zero_defaults_are_strings_in_dbml(value, dbml):
+    """DBML reads a bare `01234` as the number 1234: a zip code or phone prefix must stay a string (#345)."""
+    sources = [("s.txt", "s.txt", f"a\n-\nid PK int\nz varchar default={value}\n")]
+    out = conv.convert(sources, "dbml", split_groups=False).files["s.dbml"]
+    assert f"default: {dbml}]" in out
+    assert compile_sources([("s.dbml", out)]).tables["a"].columns["z"].default == value
+
+
 def test_all_caps_string_defaults_stay_strings_in_dbml(tmp_path):
     src = tmp_path / "d.dbml"
     src.write_text(

@@ -24,7 +24,7 @@ _PLAIN_DBML = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PLAIN_QDBD = re.compile(r"[A-Za-z0-9_]+")
 _ARG = r"([+-]*\d+(\.\d+)?|[A-Za-z_]\w*)"  # what dbdiagram.io takes inside a type's parentheses
 _DBML_TYPE = re.compile(rf"[A-Za-z_]\w*(\.[A-Za-z_]\w*)?(\({_ARG}(,{_ARG})*\))?(\[\d*\])*")
-_NUMBER = re.compile(r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?")  # a DBML number literal; `.5` and `1.` are quoted
+_NUMBER = re.compile(r"[+-]?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?")  # a DBML number; `.5`, `1.` and `01234` are quoted
 # SQL's niladic functions, written without parentheses; any other bare word (Y, USD, pending) is a string.
 _SQL_KEYWORDS = re.compile(
     r"current_(timestamp|date|time|user|role|schema|catalog)|localtime(stamp)?|session_user|system_user|sys(date|timestamp)",
