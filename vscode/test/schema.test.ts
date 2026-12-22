@@ -148,6 +148,10 @@ test("looksLikeDbml: DBML declarations, but never a QuickDBD schema", () => {
   assert.ok(looksLikeDbml("Table a { id int }\n"));
   assert.ok(looksLikeDbml("Table users\n{\n  id int\n}\n"));
   assert.ok(looksLikeDbml("records users(id, name) {\n  1, 'a'\n}\n"));
+  // quoted schema-qualified names, as SQL-to-DBML tools write them
+  assert.ok(looksLikeDbml('Table "sales"."customers" {\n  "id" int [pk]\n}\n'));
+  assert.ok(looksLikeDbml('Table sales."customers" {\n}\n'));
+  assert.ok(looksLikeDbml('Table "sales".customers as c\n{\n}\n'));
   const start = Date.now();
   assert.ok(!looksLikeDbml("Customer\n-\nid PK int\n" + "x int /* never closed\n".repeat(20000)));
   assert.ok(Date.now() - start < 500, "an unclosed /* doesn't make the scan quadratic");

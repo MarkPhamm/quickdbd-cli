@@ -51,6 +51,25 @@ def test_syntax_of_dbml():
     assert syntax_of("x.txt", "/* Table a {\n*/\nCustomer\n-\nid int\n") == "quickdbd"
 
 
+@pytest.mark.parametrize(
+    "head",
+    ['Table "sales"."customers" {', 'Table sales."customers" {', 'Table "sales".customers {', 'Table "a"."b" as c {'],
+)
+def test_syntax_of_dbml_quoted_schema_qualified_names(head):
+    # SQL-to-DBML tools quote both parts of a schema-qualified name
+    assert syntax_of("x.txt", head + '\n  "id" int [pk]\n}\n') == "dbml"
+    assert syntax_of("x.txt", head.rstrip(" {") + '\n{\n  "id" int [pk]\n}\n') == "dbml"
+
+
+def test_dbml_txt_with_quoted_schema_qualified_names_in_a_folder(tmp_path, capsys):
+    (tmp_path / "sales.txt").write_text(
+        'Table "sales"."customers" {\n  "id" int [pk]\n}\n\n'
+        'Table "sales"."orders" {\n  "id" int [pk]\n  "customer_id" int [ref: > "sales"."customers"."id"]\n}\n'
+    )
+    assert main(["check", str(tmp_path)]) == 0
+    assert "skipped" not in capsys.readouterr().err
+
+
 def test_dbml_txt_with_a_broken_first_line(tmp_path, capsys):
     f = tmp_path / "team.txt"
     f.write_text("/ Use DBML to define your database structure\n" + TEAM)

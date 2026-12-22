@@ -598,7 +598,9 @@ class _FileParser:
 # with a relationship. No valid QuickDBD file has one: a QuickDBD table header can't hold `{`, a column line can't
 # be a keyword, a name and then `{` (a `#` comment ending in `{` doesn't fit the pattern), and a `Ref:` column has no
 # relationship operator after it.
-_NAME = r"(\"[^\"]*\"|[\w.]+)"
+# A name: plain dotted parts, or parts with quoted pieces (`"sales"."customers"`, `sales."customers"`). Each repeat
+# starts at a quote, so the match can't backtrack exponentially.
+_NAME = r"([\w.]*(?:\"[^\"]*\"[\w.]*)+|[\w.]+)"
 _DBML_HEAD = re.compile(
     rf"^\s*((table|enum|tablegroup|tablepartial|records)\s+{_NAME}(\s*\([^)]*\))?|project(\s+{_NAME})?)"
     rf"(\s+as\s+{_NAME})?\s*(\[[^\]]*\])?\s*(?P<brace>\{{.*)?(//.*)?$",
