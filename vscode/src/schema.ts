@@ -68,7 +68,8 @@ export function looksLikeQuickdbd(text: string): boolean {
 // A DBML top-level declaration, as `parser.syntax_of` tests it: `Table name [as alias] [settings] {` (the `{` may be on
 // the next line), or `Ref:` with a relationship. No valid QuickDBD file has one: a QuickDBD table header can't hold
 // `{`, a column line can't be a keyword, a name and then `{`, and a `Ref:` column has no relationship operator.
-const NAME = String.raw`("[^"]*"|[\p{L}\p{N}_.]+)`;
+// A name: plain dotted parts, or parts with quoted pieces (`"sales"."customers"`); each repeat starts at a quote.
+const NAME = String.raw`([\p{L}\p{N}_.]*(?:"[^"]*"[\p{L}\p{N}_.]*)+|[\p{L}\p{N}_.]+)`;
 const DBML_HEAD = new RegExp(
   String.raw`^\s*((table|enum|tablegroup|tablepartial|records)\s+${NAME}(\s*\([^)]*\))?|project(\s+${NAME})?)` +
     String.raw`(\s+as\s+${NAME})?\s*(\[[^\]]*\])?\s*(?<brace>\{.*)?(\/\/.*)?$`,
