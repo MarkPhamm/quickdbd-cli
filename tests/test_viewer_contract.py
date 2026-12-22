@@ -147,6 +147,14 @@ def test_removed_table_has_no_editor_link():
     assert m and "!removedAtBase(t)" in m.group(0), "double-click must not reveal a removed table either"
 
 
+def test_path_box_prefers_the_exact_table_name():
+    # DBML names are case-sensitive: asking for a path to `users` went to `Users` (the last case-insensitive match)
+    body = _function_body("findPathTo")
+    exact = body.find("t.name === want")
+    assert exact != -1, "findPathTo must try an exact name before a case-insensitive one"
+    assert exact < body.find("t.name.toLowerCase()")
+
+
 def test_reload_and_filter_keep_a_quiet_selection_quiet():
     # The VS Code preview focuses the table under the cursor quietly; a live reload on save opened the panel (#348)
     setdata = re.search(r"setData: function.*?\n    \},\n", VIEWER, re.S)

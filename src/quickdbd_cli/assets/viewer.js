@@ -812,8 +812,13 @@
       "</ol><pre>" + Q.esc(Q.pathSql(S.vm, id, S.path.steps)) + '</pre><div class="acts"><a id="pathsql">Copy SQL</a><a id="pathonly">Show only this path</a><a id="pathclear">Clear</a></div>';
   }
   function findPathTo(name) {
-    var target = null;
-    S.vm.tables.forEach(function (t) { if (t.name.toLowerCase() === String(name).trim().toLowerCase()) target = t.id; });
+    // an exact name first: DBML (and CaseSensitive on) can have `users` and `Users`; else any case
+    var want = String(name).trim(), lower = want.toLowerCase(), target = null, loose = null;
+    S.vm.tables.forEach(function (t) {
+      if (t.name === want) target = t.id;
+      else if (loose === null && t.name.toLowerCase() === lower) loose = t.id;
+    });
+    target = target || loose;
     if (!S.focus || !target || target === S.focus) return false;
     S.path = { to: target, steps: Q.findPath(S.vm, S.focus, target) };
     showDetails(S.focus);
