@@ -685,8 +685,9 @@
     else if (S.path) S.path.steps = Q.findPath(S.vm, S.focus, S.path.to);
     render();
     drawTree();
-    if (S.focus) showDetails(S.focus);
-    else closeDetails();
+    // a quiet selection (the editor's cursor) keeps the panel closed; an open panel is refreshed
+    if (!S.focus) closeDetails();
+    else if (details.classList.contains("open")) showDetails(S.focus);
     if (!keepView) fit(null, true);
     scheduleHash();
   }
@@ -979,8 +980,9 @@
       applyView();
       drawTree();
       drawDiffBar(); // serve --diff-base: the counts change as you edit
-      if (S.focus && byId[S.focus]) showDetails(S.focus);
-      else select(null);
+      // a quiet selection (the editor's cursor) keeps the panel closed; an open panel is refreshed
+      if (!(S.focus && byId[S.focus])) select(null);
+      else if (details.classList.contains("open")) showDetails(S.focus);
     },
     state: S,
   };
