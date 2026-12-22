@@ -145,3 +145,12 @@ def test_removed_table_has_no_editor_link():
     assert details.find("if (removedAtBase(t))") < details.find('class="reveal"'), "no link for a removed table"
     m = re.search(r"var reveal = function \(id\) \{.*?\n    \};", VIEWER, re.S)
     assert m and "!removedAtBase(t)" in m.group(0), "double-click must not reveal a removed table either"
+
+
+def test_reload_and_filter_keep_a_quiet_selection_quiet():
+    # The VS Code preview focuses the table under the cursor quietly; a live reload on save opened the panel (#348)
+    setdata = re.search(r"setData: function.*?\n    \},\n", VIEWER, re.S)
+    assert setdata
+    for body in (setdata.group(0), _function_body("applyFilter")):
+        assert "showDetails(S.focus)" in body
+        assert re.search(r'details\.classList\.contains\("open"\)\) showDetails\(S\.focus\)', body), body
