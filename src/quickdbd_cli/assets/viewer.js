@@ -812,13 +812,21 @@
       "</ol><pre>" + Q.esc(Q.pathSql(S.vm, id, S.path.steps)) + '</pre><div class="acts"><a id="pathsql">Copy SQL</a><a id="pathonly">Show only this path</a><a id="pathclear">Clear</a></div>';
   }
   function findPathTo(name) {
-    // an exact name first: DBML (and CaseSensitive on) can have `users` and `Users`; else any case
-    var want = String(name).trim(), lower = want.toLowerCase(), target = null, loose = null;
+    // an exact name first: DBML (and CaseSensitive on) can have `users` and `Users`; then an exact alias; then either
+    // in any case, as `qdbd path` finds tables (#355)
+    var want = String(name).trim(), lower = want.toLowerCase(), target = null, alias = null, loose = null;
     S.vm.tables.forEach(function (t) {
       if (t.name === want) target = t.id;
-      else if (loose === null && t.name.toLowerCase() === lower) loose = t.id;
+      else if (alias === null && t.aliases.indexOf(want) >= 0) alias = t.id;
+      else if (loose === null && (t.name.toLowerCase() === lower ||
+        t.aliases.some(function (a) { return a.toLowerCase() === lower; }))) loose = t.id;
     });
-    target = target || loose;
+    target = target || alias || loose;
+    if (S.focus && want && !target) { // say so, rather than leave the box looking ignored
+      var res = document.getElementById("pathres");
+      if (res) res.innerHTML = '<div class="none">No table named ' + Q.esc(want) + (S.filter ? " with the current filter" : "") + ".</div>";
+      return false;
+    }
     if (!S.focus || !target || target === S.focus) return false;
     S.path = { to: target, steps: Q.findPath(S.vm, S.focus, target) };
     showDetails(S.focus);
