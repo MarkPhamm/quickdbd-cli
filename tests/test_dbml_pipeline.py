@@ -70,6 +70,15 @@ def test_dbml_txt_with_quoted_schema_qualified_names_in_a_folder(tmp_path, capsy
     assert "skipped" not in capsys.readouterr().err
 
 
+def test_dbml_txt_with_a_byte_order_mark_in_a_folder(tmp_path, capsys):
+    # "UTF-8 with BOM": the BOM sat before the only `Table x {`, so the folder skipped the file as notes (#354)
+    f = tmp_path / "users.txt"
+    f.write_bytes(b"\xef\xbb\xbfTable users {\n  id int [pk]\n}\n")
+    assert syntax_of(f.name, f.read_text(encoding="utf-8")) == "dbml"
+    assert main(["check", str(tmp_path)]) == 0
+    assert "skipped" not in capsys.readouterr().err
+
+
 def test_dbml_txt_with_a_broken_first_line(tmp_path, capsys):
     f = tmp_path / "team.txt"
     f.write_text("/ Use DBML to define your database structure\n" + TEAM)
