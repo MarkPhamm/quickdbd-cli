@@ -28,8 +28,9 @@ from urllib.parse import urlsplit
 from . import dbtyml, diff, layout
 from .html import render_page
 from .measure import model_json
+from .model import Diagnostic, Schema
 from .parser import syntax_of
-from .project import Project, discover, display_path
+from .project import Project, SourceError, discover, display_path
 
 
 class State:
@@ -77,7 +78,12 @@ class State:
 
     def _reload(self, initial: bool) -> None:
         mtimes = self._scan()
-        schema = self.project.compile()
+        try:
+            schema = self.project.compile()
+        except SourceError as e:  # a file saved in another encoding: an error to fix, like a syntax error (#353)
+            if e.path is None:
+                raise
+            schema = Schema(diagnostics=[Diagnostic(e.path, 1, e.reason or str(e))])
         if schema.dbt_root != self.dbt_root:  # a `# @dbt:` line was added, removed or changed
             self.dbt_root = schema.dbt_root
             mtimes = self._scan()
@@ -130,7 +136,7 @@ class State:
                 p = display_path(f)
                 try:
                     text = f.read_text(encoding="utf-8")
-                except FileNotFoundError:
+                except (FileNotFoundError, UnicodeDecodeError):  # gone, or not UTF-8 (a diagnostic says so)
                     continue
                 files.append({"path": p, "text": text, "mtime": self.mtimes.get(p), "syntax": syntax_of(p, text)})
             return {
@@ -157,7 +163,8 @@ class State:
         with self.lock:  # check and write as one step, so two tabs saving one revision can't both succeed
             current = str(target.stat().st_mtime_ns)
             if base_mtime is not None and current != str(base_mtime):
-                return 409, {"error": "changed on disk", "text": target.read_text(encoding="utf-8"), "mtime": current}
+                text = target.read_text(encoding="utf-8", errors="replace")  # shown in the conflict banner only
+                return 409, {"error": "changed on disk", "text": text, "mtime": current}
             target.write_text(text, encoding="utf-8", newline="")  # as sent: no CRLF on Windows
             mtime = str(target.stat().st_mtime_ns)
         try:

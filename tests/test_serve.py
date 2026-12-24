@@ -454,3 +454,39 @@ def test_table_removed_for_a_moment_keeps_its_place(srv):
     _, st = call(base, "/state")
     assert st["positions"]["Order"] == [900, 900]
     assert st["positions"]["Customer"] == [5, 5]
+
+
+def test_non_utf8_file_is_an_error_not_a_crash(srv):
+    # a file saved as Latin-1 while serving broke /state and retried the reload on every poll (#353)
+    base, state, f = srv
+    side = f.with_name("shop.layout.json")
+    before = layout.read_sidecar(side)
+    f.write_bytes("Caf\xe9\n-\nId PK int\n".encode("latin-1"))
+    bump_mtime(f)
+    assert poll_once(state)
+    assert not poll_once(state)  # reported once, not retried until the file changes again
+    code, st = call(base, "/state")
+    assert code == 200
+    assert [d["text"] for d in st["diagnostics"]] == [
+        f"{display_path(f)}:1: error: not valid UTF-8 text (save the file as UTF-8)"
+    ]
+    assert st["model"]["tables"] == [] and st["files"] == []  # no lossy text for the editor to save back
+    assert layout.read_sidecar(side) == before
+    f.write_text(SCHEMA)
+    bump_mtime(f)
+    assert poll_once(state)
+    _, st = call(base, "/state")
+    assert st["diagnostics"] == [] and {t["name"] for t in st["model"]["tables"]} == {"Customer", "Order"}
+    assert [x["path"] for x in st["files"]] == [display_path(f)]
+
+
+def test_stale_save_over_a_non_utf8_file_is_a_conflict(srv):
+    base, state, f = srv
+    _, st = call(base, "/state")
+    old = st["files"][0]["mtime"]
+    f.write_bytes("Caf\xe9\n-\nId PK int\n".encode("latin-1"))
+    bump_mtime(f)
+    poll_once(state)
+    code, body = call(base, "/file", "PUT", {"path": display_path(f), "text": SCHEMA, "mtime": old})
+    assert code == 409 and body["text"].startswith("Caf\ufffd")
+    assert f.read_bytes().startswith(b"Caf\xe9")  # not overwritten

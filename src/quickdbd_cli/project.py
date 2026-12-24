@@ -18,14 +18,22 @@ SCHEMA_SUFFIXES = (".txt", ".dbml")
 
 
 class SourceError(ValueError):
-    """A schema file that can't be read as text."""
+    """A schema file that can't be read as text. ``path`` and ``reason`` are set when one file is at fault."""
+
+    def __init__(self, message: str, path: str | None = None, reason: str | None = None):
+        super().__init__(message)
+        self.path, self.reason = path, reason
+
+
+NOT_UTF8 = "not valid UTF-8 text (save the file as UTF-8)"
 
 
 def read_source(f: Path) -> str:
     try:
         return f.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        raise SourceError(f"{display_path(f)}: not valid UTF-8 text (save the file as UTF-8)") from None
+        p = display_path(f)
+        raise SourceError(f"{p}: {NOT_UTF8}", path=p, reason=NOT_UTF8) from None
 
 
 def is_notes(name: str, text: str) -> bool:
