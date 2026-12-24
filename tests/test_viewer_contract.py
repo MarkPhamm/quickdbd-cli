@@ -155,6 +155,13 @@ def test_path_box_prefers_the_exact_table_name():
     assert exact < body.find("t.name.toLowerCase()")
 
 
+def test_path_box_finds_aliases_and_reports_unknown_names():
+    # `qdbd path` takes aliases (export.find_table); the page's path box ignored them and said nothing (#355)
+    body = _function_body("findPathTo")
+    assert body.find("t.name === want") < body.find("t.aliases.indexOf(want)") < body.find("a.toLowerCase() === lower")
+    assert "No table named " in body
+
+
 def test_reload_and_filter_keep_a_quiet_selection_quiet():
     # The VS Code preview focuses the table under the cursor quietly; a live reload on save opened the panel (#348)
     setdata = re.search(r"setData: function.*?\n    \},\n", VIEWER, re.S)
