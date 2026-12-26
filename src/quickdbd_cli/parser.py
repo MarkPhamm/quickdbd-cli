@@ -627,7 +627,8 @@ def syntax_of(path: str, text: str) -> str:
     """ "dbml" for a .dbml file, or any file with a DBML top-level declaration; else "quickdbd"."""
     if path.lower().endswith(".dbml"):
         return "dbml"
-    lines = _strip_block_comments(text).splitlines()
+    # A byte order mark is encoding, not text: callers that read files raw (folder discovery, serve) pass it in (#354)
+    lines = _strip_block_comments(text.removeprefix("\ufeff")).splitlines()
     for k, line in enumerate(lines):
         if _DBML_REF.match(line):
             return "dbml"
