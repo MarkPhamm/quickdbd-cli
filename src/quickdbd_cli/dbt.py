@@ -266,7 +266,9 @@ class _Importer:
             return False
         if not self.select:
             return True
-        cands = [node.get("name", ""), ".".join(node.get("fqn", [])), node.get("original_file_path", "")]
+        fqn = [str(x) for x in node.get("fqn", [])]
+        # Like dbt's fqn method, the project name is optional: 'marts.*' matches proj.marts.orders
+        cands = [node.get("name", ""), ".".join(fqn), ".".join(fqn[1:]), node.get("original_file_path", "")]
         return any(fnmatch.fnmatch(c, pat) for pat in self.select for c in cands)
 
     @staticmethod
@@ -606,7 +608,7 @@ def _nothing_matched(manifest: dict, path: Path, imp: _Importer) -> str:
         return msg + ": the manifest has no models, seeds, snapshots or sources"
     if imp.packages is not None and not imp.packages & set(have):
         return msg + f". Packages with tables: {', '.join(have)} (choose with --package NAME, or --package all)"
-    return msg + ". --select globs match a model's name, fqn (a.b.c) or file path"
+    return msg + ". --select globs match a model's name, fqn (a.b.c, with or without the project name) or file path"
 
 
 def import_dbt(
