@@ -169,3 +169,17 @@ def test_reload_and_filter_keep_a_quiet_selection_quiet():
     for body in (setdata.group(0), _function_body("applyFilter")):
         assert "showDetails(S.focus)" in body
         assert re.search(r'details\.classList\.contains\("open"\)\) showDetails\(S\.focus\)', body), body
+
+
+def test_esc_in_a_text_box_keeps_the_selection():
+    # The search and filter boxes blur themselves on Esc, so a document.activeElement guard let the same Esc
+    # deselect the table and close its panel (#363). The global handler must look at the event's target.
+    m = re.search(
+        r'document\.addEventListener\("keydown", function \(ev\) \{\n    if \(ev\.key !== "Escape"\).*?\n  \}\);',
+        VIEWER,
+        re.S,
+    )
+    assert m, "the global Esc handler"
+    body = m.group(0)
+    assert "ev.target" in body and "INPUT|SELECT|TEXTAREA" in body and "activeElement" not in body
+    assert body.find("return;", body.find("INPUT|SELECT|TEXTAREA")) < body.find("select(null)")
