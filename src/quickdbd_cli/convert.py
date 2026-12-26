@@ -74,7 +74,13 @@ def _norm_default(value: str | None) -> str | None:
 
 
 def _doc(lines: list[str]) -> list[str]:
-    return [x.strip() for x in lines if x.strip()]
+    # QuickDBD reads a tab as a space (#365), so a note's tabs are not a difference
+    return [x.replace("\t", " ").strip() for x in lines if x.strip()]
+
+
+def _comment(text: str) -> str:
+    """A note line as a QuickDBD comment: QuickDBD reads a tab as a space, so write the space (#365)."""
+    return "# " + text.replace("\t", " ")
 
 
 def canonical(schema: Schema, lost: set[tuple]) -> dict:
@@ -333,7 +339,7 @@ class _QuickdbdWriter:
         tables = [t for t in self.schema.tables.values() if t.path == fp.path]
         for line, what in fp.unmodelled:
             self.warn(line, f"{what}: no QuickDBD equivalent; dropped")
-        header = [f"# {c}" for c in fp.general_comments]
+        header = [_comment(c) for c in fp.general_comments]
         if header:
             header.append("")
         for name, values in fp.enums.items():
@@ -373,7 +379,7 @@ class _QuickdbdWriter:
         if any("#" in x for x in t.comments):
             self.warn(t.line, f"note: QuickDBD ends a comment at '#', so the note of {t.name} is cut there")
             self.res.lost.add(("table", t.name, "doc"))
-        out += [f"# {x}" for x in t.comments if x.strip()]
+        out += [_comment(x) for x in t.comments if x.strip()]
         if t.tags:
             out.append(f"# @tag: {', '.join(t.tags)}")
         if t.dbt_tags:
@@ -403,7 +409,7 @@ class _QuickdbdWriter:
                 self.warn(c.line, f"default: QuickDBD can't hold {what} in a default; dropped {t.name}.{c.name}'s")
                 self.res.lost.add(("col", t.name, c.name, "default"))
                 c = dataclasses.replace(c, default=None)
-            out += [f"# {x}" for x in c.comments if x.strip()]
+            out += [_comment(x) for x in c.comments if x.strip()]
             if c.tags:
                 out.append(f"# @tag: {', '.join(c.tags)}")
             out.append(_quickdbd_column(c, self.fks.get((t.id, c.id), [])))
