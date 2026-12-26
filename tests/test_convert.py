@@ -288,6 +288,21 @@ def test_defaults_quickdbd_cannot_hold_are_dropped_with_a_warning(value):
     assert compile_sources(list(res.files.items())).tables["t"].columns["f"].default is None
 
 
+@pytest.mark.parametrize(
+    "note",
+    ["note: 'a\\tb'", "note: '''\n    A\tactive\n    D\tdeleted\n  '''"],
+)
+def test_notes_with_a_tab_convert(note):
+    # QuickDBD reads a tab as a space: a tab inside a note failed convert's self-check (#365)
+    text = f"Table t {{\n  id int [pk]\n  code char(1) [{note}]\n  Note: 'x\\ty'\n}}\n"
+    res = _roundtrip_ok([("s.dbml", "s.dbml", text)], "quickdbd")
+    out = "".join(res.files.values())
+    assert "\t" not in out
+    t = compile_sources(list(res.files.items())).tables["t"]
+    assert t.comments == ["x y"]
+    assert all("\t" not in x for x in t.columns["code"].comments) and t.columns["code"].comments
+
+
 def test_defaults_with_inner_or_leading_spaces_are_kept():
     text = "Table t {\n  a varchar [default: ' x']\n  b varchar [default: 'a  b']\n}\n"
     res = _roundtrip_ok([("s.dbml", "s.dbml", text)], "quickdbd")
