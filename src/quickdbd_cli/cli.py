@@ -401,7 +401,7 @@ def cmd_import_dbt(args) -> int:
         )
     except DbtImportError as e:
         print(f"error: {e}", file=sys.stderr)
-        return 1
+        return e.exit_code
     # Self-check: the generated text must compile cleanly.
     schema = compile_sources([(name, text) for name, text in result.files.items()])
     if schema.errors:

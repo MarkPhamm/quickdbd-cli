@@ -91,7 +91,13 @@ def _key_column(t: Tbl, name: str) -> Col | None:
 
 
 class DbtImportError(Exception):
-    pass
+    exit_code = 1  # nothing to import
+
+
+class DbtInputError(DbtImportError):
+    """The manifest or catalog is missing or unreadable: a bad input, like a missing schema file."""
+
+    exit_code = 2
 
 
 @dataclass
@@ -583,13 +589,24 @@ class _Importer:
         return groups, rels
 
 
-def load_json(path: Path) -> dict:
+def load_json(path: Path, sections: tuple[str, ...] = ()) -> dict:
+    """A JSON object from ``path``; each of ``sections`` present in it must be an object too."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise DbtImportError(f"no such file: {path}") from None
+        raise DbtInputError(f"no such file: {path}") from None
+    except UnicodeDecodeError:
+        raise DbtInputError(f"{path}: not UTF-8 (dbt writes UTF-8 JSON)") from None
     except json.JSONDecodeError as e:
-        raise DbtImportError(f"{path}: not valid JSON ({e})") from None
+        raise DbtInputError(f"{path}: not valid JSON ({e})") from None
+    except OSError as e:
+        raise DbtInputError(f"{path}: {e.strerror or e}") from None
+    if not isinstance(data, dict):
+        raise DbtInputError(f"{path}: not a JSON object")
+    for key in sections:
+        if key in data and not isinstance(data[key], dict | None):
+            raise DbtInputError(f"{path}: '{key}' is not a JSON object")
+    return data
 
 
 def _nothing_matched(manifest: dict, path: Path, imp: _Importer) -> str:
@@ -623,11 +640,11 @@ def import_dbt(
     if manifest_path.is_dir():
         manifest_path = manifest_path / "manifest.json"
     manifest = load_json(manifest_path)
-    if "nodes" not in manifest:
-        raise DbtImportError(f"{manifest_path}: not a dbt manifest (no 'nodes')")
+    if not isinstance(manifest.get("nodes"), dict) or not isinstance(manifest.get("sources", {}), dict):
+        raise DbtInputError(f"{manifest_path}: not a dbt manifest (no 'nodes')")
     if catalog_path is None and (manifest_path.parent / "catalog.json").exists():
         catalog_path = manifest_path.parent / "catalog.json"
-    catalog = load_json(catalog_path) if catalog_path else None
+    catalog = load_json(catalog_path, ("nodes", "sources")) if catalog_path else None
     imp = _Importer(manifest, catalog, packages, select or [], sources, infer=infer_fks)
     groups, rels = imp.run()
     if not imp.tables:
@@ -665,7 +682,7 @@ def write_result(result: ImportResult, out: Path) -> list[Path]:
     written: list[Path] = []
     if is_single_file(out):
         if len(result.files) != 1:
-            raise DbtImportError("--split needs a directory for -o")
+            raise DbtInputError("--split needs a directory for -o")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(next(iter(result.files.values())), encoding="utf-8")
         return [out]

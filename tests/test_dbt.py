@@ -228,7 +228,7 @@ def test_cli_import_then_build(tmp_path, capsys):
 def test_cli_bad_manifest(tmp_path, capsys):
     bad = tmp_path / "manifest.json"
     bad.write_text("{}")
-    assert main(["import", "dbt", str(bad)]) == 1
+    assert main(["import", "dbt", str(bad)]) == 2  # a bad input, not "no tables" (#361)
     assert "not a dbt manifest" in capsys.readouterr().err
 
 
@@ -490,6 +490,37 @@ def test_empty_selection_is_an_error_and_keeps_files(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "package nope" in err and "jaffle_shop" in err
     assert not (tmp_path / "one.txt").exists()
+
+
+@pytest.mark.parametrize(
+    ("data", "msg"),
+    [
+        (b"\xff\xfe{}", "not UTF-8"),
+        (b"42", "not a JSON object"),
+        (b"[]", "not a JSON object"),
+        (b'{"nodes": []}', "not a dbt manifest"),
+        (None, "no such file"),
+    ],
+)
+def test_unreadable_manifest_is_an_input_error(tmp_path, capsys, data, msg):
+    # a wrong or unreadable manifest is a bad input (exit 2), not a traceback or "no tables" (#361)
+    manifest = tmp_path / "manifest.json"
+    if data is not None:
+        manifest.write_bytes(data)
+    for extra in ([], ["--check"]):
+        assert main(["import", "dbt", str(manifest), "-o", str(tmp_path / "s.txt"), *extra]) == 2
+        err = capsys.readouterr().err
+        assert err.startswith("error:") and msg in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("data", [b"[]", b'{"nodes": 5}', b'{"sources": []}', b"\xff\xfe{}"])
+def test_unreadable_catalog_is_an_input_error(tmp_path, capsys, data):
+    catalog = tmp_path / "catalog.json"
+    catalog.write_bytes(data)
+    assert main(["import", "dbt", str(JAFFLE), "--catalog", str(catalog), "-o", str(tmp_path / "s.txt")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error:") and str(catalog) in err
+    assert not (tmp_path / "s.txt").exists()
 
 
 @pytest.mark.parametrize("name", ["schema.TXT", "schema.TxT"])
