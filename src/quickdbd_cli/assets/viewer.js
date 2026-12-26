@@ -441,7 +441,12 @@
     zoomAt(factor, ev.clientX - r.left, ev.clientY - r.top);
   }, { passive: false });
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape" && document.activeElement !== input) select(null);
+    if (ev.key !== "Escape") return;
+    // Esc in a text box (search, filter, path box, the serve editor's textarea) clears that box, not the selection.
+    // Test the event's target: those boxes blur themselves on Esc before the event gets here (#363).
+    var t = ev.target;
+    if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable)) return;
+    select(null);
   });
 
   /* ------------------------------------------------------------- toolbar */
