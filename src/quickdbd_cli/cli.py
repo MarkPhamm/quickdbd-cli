@@ -835,7 +835,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="dbt package(s) to include (default: the root project; 'all' for every package)",
     )
     dp.add_argument(
-        "--select", action="append", help="glob on model name, fqn (a.b.c) or file path, e.g. 'marts.*' (repeatable)"
+        "--select",
+        action="append",
+        help="glob on model name, fqn (a.b.c, project name optional) or file path, e.g. 'marts.*' (repeatable)",
     )
     dp.add_argument("--no-sources", action="store_true", help="leave out dbt sources")
     dp.add_argument(

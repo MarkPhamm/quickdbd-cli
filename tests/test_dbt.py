@@ -199,6 +199,12 @@ def test_select_and_no_sources(tmp_path):
     assert any("not in selection" in x for x in res.skipped)
 
 
+def test_select_folder_without_the_project_name(tmp_path):
+    # dbt's fqn selector matches with or without the project name; the --help example is 'marts.*' (#359)
+    s = compiled(run(tmp_path, select=["marts.*"], sources=False))
+    assert sorted(s.tables) == ["customers", "order_details", "orders"]
+
+
 def test_split_by_folder_and_stale_cleanup(tmp_path):
     res = run(tmp_path, split=True)
     assert sorted(res.files) == ["marts.txt", "seeds.txt", "sources.txt", "staging.txt"]

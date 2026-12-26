@@ -35,7 +35,7 @@ qdbd import dbt target/manifest.json -o erd/
 | `-o erd/` | one file per dbt folder (`staging.txt`, `marts.txt`, `sources.txt`, …); stale generated files are removed, your own files are kept |
 | `--catalog FILE` | catalog location if it isn't next to the manifest |
 | `--package NAME` | include an installed package (repeatable; `all` for every package). Default: your project only |
-| `--select GLOB` | only nodes whose name, fqn (`proj.marts.orders`) or path matches (repeatable) |
+| `--select GLOB` | only nodes whose name, fqn (`proj.marts.orders`, or without the project name: `marts.orders`, `marts.*`) or path matches (repeatable) |
 | `--no-sources` | leave sources out |
 | `--infer-fks` | also guess relationships from column names (below) |
 | `--check` | don't write; exit 1 if the files at `-o` are out of date (CI) |
