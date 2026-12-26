@@ -38,7 +38,7 @@ qdbd import dbt target/manifest.json -o erd/
 | `--select GLOB` | only nodes whose name, fqn (`proj.marts.orders`) or path matches (repeatable) |
 | `--no-sources` | leave sources out |
 | `--infer-fks` | also guess relationships from column names (below) |
-| `--check` | don't write; exit 1 if the files at `-o` are out of date (CI) |
+| `--check` | don't write; exit 1 if the files at `-o` are out of date (CI), 2 if the manifest or catalog is missing or unreadable |
 
 The generated text is compiled before anything is written; if qdbd can't read its own output, it stops instead of writing a broken schema. If `--package` and `--select` match no tables, it stops with an error and leaves the files at `-o` alone.
 
