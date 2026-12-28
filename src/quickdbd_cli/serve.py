@@ -161,12 +161,18 @@ class State:
         if target is None:
             return 404, {"error": "unknown file"}
         with self.lock:  # check and write as one step, so two tabs saving one revision can't both succeed
-            current = str(target.stat().st_mtime_ns)
-            if base_mtime is not None and current != str(base_mtime):
+            try:
+                current = str(target.stat().st_mtime_ns)
+            except FileNotFoundError:  # deleted or moved on disk: Save writes the editor's text back (#367)
+                current = None
+            if current is not None and base_mtime is not None and current != str(base_mtime):
                 text = target.read_text(encoding="utf-8", errors="replace")  # shown in the conflict banner only
                 return 409, {"error": "changed on disk", "text": text, "mtime": current}
-            target.write_text(text, encoding="utf-8", newline="")  # as sent: no CRLF on Windows
-            mtime = str(target.stat().st_mtime_ns)
+            try:
+                target.write_text(text, encoding="utf-8", newline="")  # as sent: no CRLF on Windows
+                mtime = str(target.stat().st_mtime_ns)
+            except OSError as e:  # its folder is gone, or it can't be written: an answer, not a dropped connection
+                return 500, {"error": f"could not write {path}: {e.strerror or e}"}
         try:
             self.reload()  # before answering, so the page's next /state matches what was saved
         except Exception as e:  # the file is saved; the watcher retries
