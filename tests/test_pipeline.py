@@ -119,6 +119,25 @@ def test_focus_neighbourhood():
     assert sorted(export.focus_ids(m, "Customer", 1)) == ["Customer", "Order"]
 
 
+@pytest.mark.parametrize("depth", ["-1", "x"])
+def test_export_depth_must_be_zero_or_more(tmp_path, capsys, depth):
+    with pytest.raises(SystemExit) as e:
+        main(["export", str(SAMPLE), "--focus", "Order", "--depth", depth, "-o", str(tmp_path / "c.svg")])
+    assert e.value.code == 2 and "--depth" in capsys.readouterr().err
+    assert not (tmp_path / "c.svg").exists()
+
+
+def test_export_depth_needs_focus(tmp_path, capsys):
+    assert main(["export", str(SAMPLE), "--depth", "3", "-o", str(tmp_path / "c.svg")]) == 2
+    assert "error: --depth needs --focus" in capsys.readouterr().err
+    assert not (tmp_path / "c.svg").exists()
+
+
+def test_export_depth_zero_is_the_focus_table(tmp_path, capsys):
+    assert main(["export", str(SAMPLE), "--focus", "Order", "--depth", "0", "-o", str(tmp_path / "c.svg")]) == 0
+    assert "(1 table, 0 relationships)" in capsys.readouterr().out
+
+
 def test_png_export(tmp_path):
     out = tmp_path / "c.png"
     assert main(["export", str(SAMPLE), "--focus", "Customer", "-o", str(out)]) == 0

@@ -42,6 +42,16 @@ def _positive_float(text: str) -> float:
     return value
 
 
+def _hops(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid number: {text!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return value
+
+
 def _print_diagnostics(schema: Schema, strict: bool) -> bool:
     """Print diagnostics; returns True when the schema is usable."""
     for d in schema.diagnostics:
@@ -309,6 +319,9 @@ def cmd_share(args) -> int:
 def cmd_export(args) -> int:
     from . import export
 
+    if args.depth is not None and not args.focus:
+        print("error: --depth needs --focus TABLE", file=sys.stderr)
+        return 2
     project = _open(args)
     schema = project.compile()
     if not _print_diagnostics(schema, args.strict):
@@ -328,7 +341,7 @@ def cmd_export(args) -> int:
         if t is None:
             print(f"error: table '{args.focus}' not found", file=sys.stderr)
             return 1
-        only = export.focus_ids(model, t["id"], args.depth)
+        only = export.focus_ids(model, t["id"], 1 if args.depth is None else args.depth)
         pos = export.focus_positions(model, pos, only)
     out = Path(args.output)
     fmt = out.suffix.lower().lstrip(".")
@@ -786,7 +799,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("-o", "--output", required=True, help="out.png, out.svg or out.drawio")
     selectors(sp)
     sp.add_argument("--focus", metavar="TABLE", help="only this table and its neighbours")
-    sp.add_argument("--depth", type=int, default=1, help="relationship hops around --focus (default 1)")
+    sp.add_argument("--depth", type=_hops, help="relationship hops around --focus (default 1)")
     sp.add_argument("--mode", choices=["full", "keys", "header"], default="full", help="collapse mode")
     sp.add_argument("--scale", type=_positive_float, default=2.0, help="PNG pixel scale (default 2)")
     sp.add_argument("--regions", action="store_true", help="draw a shaded area per file / dbt folder")
