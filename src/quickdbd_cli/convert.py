@@ -240,7 +240,13 @@ class _DbmlWriter:
             self.warn(r.line, f"table-level relationship: {a[0]} - {b[0]} has no DBML form; kept as a comment")
             return f"// rel: {a[0]} {_QDBD_OP.get((r.a.card, r.b.card), '-')} {b[0]}"
         op = _DBML_OP[(r.a.card, r.b.card)]
-        return f"Ref: {_dbml_name(a[0])}.{_dbml_name(a[1])} {op} {_dbml_name(b[0])}.{_dbml_name(b[1])}"
+        line = f"Ref: {_dbml_name(a[0])}.{_dbml_name(a[1])} {op} {_dbml_name(b[0])}.{_dbml_name(b[1])}"
+        if a == b:  # `id ... FK >- T.id`: QuickDBD accepts it, DBML says "Two endpoints are the same" (#368)
+            key, _ = _rel_key(self.schema, r)
+            self.res.lost.add(("rel", *key))
+            self.warn(r.line, f"relationship: {a[0]}.{a[1]} references itself, which DBML rejects; kept as a comment")
+            return f"// {line}"
+        return line
 
 
 # --------------------------------------------------------------------------- QuickDBD output

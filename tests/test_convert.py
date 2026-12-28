@@ -428,3 +428,18 @@ def test_composite_refs_sharing_a_pair_convert_to_one_fk(tmp_path):
     text = out.read_text()
     assert text.count("FK >- addresses.tenant_id") == 1
     assert "billing int NULL FK >- addresses.id" in text and "shipping int NULL FK >- addresses.id" in text
+
+
+def test_fk_to_its_own_column_has_no_dbml_form(tmp_path, capsys):
+    # QuickDBD accepts `id ... FK >- T.id`; DBML rejects a ref whose two endpoints are the same column (#368)
+    src = tmp_path / "c.txt"
+    src.write_text("T\n-\nid int PK FK >- T.id\nparent int FK >- T.id\n")
+    res = conv.convert(_sources(src), "dbml", split_groups=False)
+    assert [(w.line, w.message) for w in res.warnings] == [
+        (3, "relationship: T.id references itself, which DBML rejects; kept as a comment")
+    ]
+    text = res.files["c.dbml"]
+    assert "// Ref: T.id > T.id" in text and "Ref: T.parent > T.id" in text
+    assert compile_sources([("c.dbml", text)]).errors == []
+    assert main(["convert", str(src), "--to", "dbml"]) == 0
+    assert "please report" not in capsys.readouterr().err
