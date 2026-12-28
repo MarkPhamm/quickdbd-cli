@@ -490,3 +490,25 @@ def test_stale_save_over_a_non_utf8_file_is_a_conflict(srv):
     code, body = call(base, "/file", "PUT", {"path": display_path(f), "text": SCHEMA, "mtime": old})
     assert code == 409 and body["text"].startswith("Caf\ufffd")
     assert f.read_bytes().startswith(b"Caf\xe9")  # not overwritten
+
+
+def test_put_file_writes_back_a_file_deleted_on_disk(srv):
+    # Save after the file was deleted (a git checkout, a move) writes the editor's text back instead of crashing
+    base, state, f = srv
+    _, st = call(base, "/state")
+    path, mtime = st["files"][0]["path"], st["files"][0]["mtime"]
+    f.unlink()
+    new = SCHEMA + "\nProduct\n-\nProductId PK int\n"
+    code, res = call(base, "/file", "PUT", {"path": path, "text": new, "mtime": mtime})
+    assert code == 200 and res["mtime"]
+    assert f.read_text() == new
+    assert "Product" in [t["name"] for t in state.model["tables"]]
+
+
+def test_put_file_reports_a_write_that_fails(srv):
+    base, _, f = srv
+    _, st = call(base, "/state")
+    path = st["files"][0]["path"]
+    shutil.rmtree(f.parent)  # nowhere to write it back
+    code, res = call(base, "/file", "PUT", {"path": path, "text": SCHEMA, "mtime": None})
+    assert code == 500 and res["error"].startswith("could not write")

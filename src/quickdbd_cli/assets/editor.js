@@ -143,7 +143,7 @@
           f.conflict = { text: j.text, mtime: j.mtime };
           showBanner();
         } else {
-          setServerNote("Not saved: qdbd serve answered " + code + ". Your edits are kept in this tab.");
+          setServerNote("Not saved: " + (j.error || "qdbd serve answered " + code) + ". Your edits are kept in this tab.");
         }
         drawTabs();
       })
