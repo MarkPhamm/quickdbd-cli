@@ -472,8 +472,14 @@
   var VIRTUAL = "qdbdvirtualfield";
   function findPath(model, from, to) {
     if (from === to) return [];
-    var adj = {};
+    var adj = {}, gone = {};
+    // In a diff view, tables removed since the base are still drawn with their relationships; a path may
+    // start or end at one, but never pass through one, so the SQL only joins tables that still exist.
+    model.tables.forEach(function (t) {
+      if (t.diff && t.diff.state === "removed" && t.id !== from && t.id !== to) gone[t.id] = true;
+    });
     model.rels.forEach(function (r, i) {
+      if (gone[r.a.t] || gone[r.b.t]) return;
       (adj[r.a.t] = adj[r.a.t] || []).push({ to: r.b.t, i: i, fwd: true, cols: r.a.c !== VIRTUAL });
       (adj[r.b.t] = adj[r.b.t] || []).push({ to: r.a.t, i: i, fwd: false, cols: r.a.c !== VIRTUAL });
     });
