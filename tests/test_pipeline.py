@@ -613,6 +613,13 @@ def test_build_into_a_folder_points_to_site(tmp_path, capsys):
     assert "--site" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("name", ["d.png", "d.SVG", "d.drawio", "d.pdf"])
+def test_build_to_an_image_file_points_to_export(tmp_path, capsys, name):
+    assert main(["build", str(SAMPLE), "-o", str(tmp_path / name)]) == 2
+    assert "qdbd export" in capsys.readouterr().err
+    assert not (tmp_path / name).exists()
+
+
 def test_folder_reads_uppercase_extensions(tmp_path, capsys):
     # Older Windows tools write A.TXT; the extension and qdbd mcp match extensions case-insensitively too.
     (tmp_path / "A.TXT").write_text("Alpha\n-\nId PK int\n")

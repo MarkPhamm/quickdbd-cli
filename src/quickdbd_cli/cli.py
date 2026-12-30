@@ -260,9 +260,19 @@ def _build_site(args) -> int:
     return 0
 
 
+# Output names `build` refuses: someone who wants a picture wants `qdbd export`, not HTML in a .png.
+IMAGE_SUFFIXES = {".svg", ".png", ".drawio", ".pdf", ".jpg", ".jpeg", ".webp", ".gif"}
+
+
 def cmd_build(args) -> int:
     if args.site:
         return _build_site(args)
+    if Path(args.output).suffix.lower() in IMAGE_SUFFIXES:
+        print(
+            f"error: qdbd build writes an HTML page, not {args.output}; use qdbd export for .svg, .png or .drawio",
+            file=sys.stderr,
+        )
+        return 2
     res = _built_page(args)
     if isinstance(res, int):
         return res
