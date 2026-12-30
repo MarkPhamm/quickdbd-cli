@@ -131,9 +131,17 @@ class Workspace:
                     f"{len(ts)} projects here; pass `project` (one of: {', '.join(t.name for t in ts)}). "
                     "Database schemas such as sales.* are filtered with `select` instead."
                 )
+            # An exact name first: projects may differ only by case (Sales/, sales/ on Linux).
             for t in ts:
-                if t.name == name or t.name.lower() == name.lower():
+                if t.name == name:
                     return t
+            folded = [t for t in ts if t.name.lower() == name.lower()]
+            if len(folded) == 1:
+                return folded[0]
+            if folded:
+                raise ToolError(
+                    f"{len(folded)} projects match '{name}'; pass one of: {', '.join(t.name for t in folded)}"
+                )
         names = [t.name for t in self.discovery().targets]
         if not names:
             raise ToolError(
