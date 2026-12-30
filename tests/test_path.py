@@ -3,6 +3,7 @@
 import sqlite3
 
 from quickdbd_cli.cli import main
+from quickdbd_cli.diff import annotate_model, diff_schemas
 from quickdbd_cli.jsrt import runtime
 from quickdbd_cli.measure import model_json
 from quickdbd_cli.parser import compile_text
@@ -44,6 +45,21 @@ def test_find_path_both_directions():
     assert [s["to"]["t"] for s in back] == ["Order", "payments"]
     assert js("qdbdFindPath", m, "payments", "island") is None
     assert js("qdbdFindPath", m, "payments", "payments") == []
+
+
+def test_find_path_skips_removed_tables_in_a_diff_view():
+    old = compile_text(
+        "Customer\n-\nid PK int\n\nRegion\n-\nid PK int\n\n"
+        "CustomerRegion\n-\ncustomer_id int FK >- Customer.id\nregion_id int FK >- Region.id\n"
+    )
+    new = compile_text("Customer\n-\nid PK int\n\nRegion\n-\nid PK int\n")
+    m = annotate_model(model_json(new), old, diff_schemas(old, new), "main")
+    assert len(m["rels"]) == 2  # still drawn
+    # the join table is gone, so there is no path in the new schema
+    assert js("qdbdFindPath", m, "Customer", "Region") is None
+    # from or to the removed table itself, its own relationships still count
+    assert [s["to"]["t"] for s in js("qdbdFindPath", m, "CustomerRegion", "Region")] == ["Region"]
+    assert [s["to"]["t"] for s in js("qdbdFindPath", m, "Customer", "CustomerRegion")] == ["CustomerRegion"]
 
 
 def test_path_sql_quotes_reserved_words():
