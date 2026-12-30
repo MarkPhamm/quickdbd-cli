@@ -52,6 +52,20 @@ def test_projects_and_the_project_argument(ws):
     assert "16 table(s) in sakila" in text(ws, "list_tables", project="SAKILA")
 
 
+def test_project_names_that_differ_only_by_case(tmp_path):
+    for folder, name, table in (("a", "Sales", "Big"), ("b", "sales", "Small")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / f"{name}.txt").write_text(f"{table}\n-\nid PK int\n")
+        (tmp_path / folder / f"{name}.layout.json").write_text("{}")  # a project of its own
+    ws = Workspace(tmp_path)
+    out = text(ws, "list_projects")
+    assert "- Sales " in out and "- sales " in out
+    assert "- Big:" in text(ws, "list_tables", project="Sales")
+    assert "- Small:" in text(ws, "list_tables", project="sales")
+    with pytest.raises(ToolError, match="2 projects match 'SALES'; pass one of: Sales, sales"):
+        call(ws, "list_tables", project="SALES")
+
+
 def test_list_and_describe(ws):
     assert "film_actor: 3 columns" in text(ws, "list_tables", project="sakila", select="film*")
     out = text(ws, "describe_tables", project="sakila", tables=["Film", "nope_table"])
