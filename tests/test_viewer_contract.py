@@ -183,3 +183,11 @@ def test_esc_in_a_text_box_keeps_the_selection():
     body = m.group(0)
     assert "ev.target" in body and "INPUT|SELECT|TEXTAREA" in body and "activeElement" not in body
     assert body.find("return;", body.find("INPUT|SELECT|TEXTAREA")) < body.find("select(null)")
+
+
+def test_exports_hold_the_shown_join_path():
+    # with a join path shown, SVG/PNG/draw.io exported the selected table's neighbours, not the path (#381)
+    body = _function_body("exported")
+    assert body.find("S.path.steps") < body.find("neighbours(S.focus)")
+    assert VIEWER.count("only = exported()") == 2  # exportSvg (SVG and PNG) and draw.io
+    assert "only = S.focus ? Object.keys(neighbours(S.focus))" not in VIEWER

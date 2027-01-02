@@ -920,15 +920,21 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
+  function exported() {
+    // the tables lit on screen: a shown join path's tables, else the selected table and its neighbours (#381)
+    if (!S.focus) return null;
+    if (S.path && S.path.steps) return [S.focus].concat(S.path.steps.map(function (st) { return st.to.t; }));
+    return Object.keys(neighbours(S.focus));
+  }
   function exportSvg() {
-    var only = S.focus ? Object.keys(neighbours(S.focus)) : null;
+    var only = exported();
     return Q.renderSvg(S.vm, S.pos, { mode: S.mode, only: only, regions: S.regions, fontCss: document.getElementById("qdbd-font").textContent });
   }
   document.getElementById("xsvg").onclick = function () {
     download((data.title || "diagram") + ".svg", new Blob([exportSvg()], { type: "image/svg+xml" }));
   };
   document.getElementById("xdrawio").onclick = function () {
-    var only = S.focus ? Object.keys(neighbours(S.focus)) : null;
+    var only = exported();
     var xml = Q.renderDrawio(S.vm, S.pos, { mode: S.mode, only: only, title: data.title || "ERD", regions: S.regions });
     download((data.title || "diagram") + ".drawio", new Blob([xml], { type: "application/xml" }));
   };

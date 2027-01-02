@@ -4,7 +4,7 @@ Every export is drawn by the same renderer as the page, so images match what you
 
 ## From the page
 
-The toolbar's **SVG**, **PNG** and **draw.io** buttons export the current view: the filter, the selected table and its neighbours (if one is selected), the collapse mode and regions.
+The toolbar's **SVG**, **PNG** and **draw.io** buttons export the current view: the filter, the selected table and its neighbours (if one is selected; with a join path shown, the path's tables), the collapse mode and regions.
 
 ## From the CLI
 
