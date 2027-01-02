@@ -15,7 +15,15 @@ from pathlib import Path, PurePath
 from .dbt import HEADER
 from .parser import syntax_of
 
-SKIP = ("node_modules", "venv", "dbt_packages", "target", "site", "dist", "build")  # plus every dot-folder
+VENDOR = ("node_modules", "venv", "dbt_packages")  # never schema folders, even inside a folder input
+SKIP = (*VENDOR, "target", "site", "dist", "build")  # plus every dot-folder
+
+
+def vendored(folders: tuple[str, ...]) -> bool:
+    """Whether a file under these folders (relative to a folder input) is skipped: a dot-folder or VENDOR."""
+    return any(n.startswith(".") or n in VENDOR for n in folders)
+
+
 MAX_FILES = 5000  # schema-file candidates, like the sidebar's findFiles cap
 MAX_BYTES = 2_000_000
 MAX_SCAN = 500  # an all-schema folder holds at most this many files

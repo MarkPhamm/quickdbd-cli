@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from collections.abc import Callable
@@ -12,7 +13,7 @@ from . import layout
 from .measure import model_json
 from .model import Schema
 from .parser import compile_sources, syntax_of
-from .targets import has_table
+from .targets import has_table, vendored
 
 SCHEMA_SUFFIXES = (".txt", ".dbml")
 
@@ -49,16 +50,27 @@ def _is_notes(f: Path) -> bool:
     return f.suffix.lower() == ".txt" and is_notes(f.name, f.read_text(encoding="utf-8", errors="replace"))
 
 
+def _schema_files(folder: Path):
+    """Schema-suffixed files under ``folder``, not descending into dot-folders or VENDOR ones (.venv, node_modules)."""
+    for d, dirs, names in os.walk(folder):
+        dirs[:] = [n for n in dirs if not vendored((n,))]
+        for n in names:
+            f = Path(d, n)
+            if f.suffix.lower() in SCHEMA_SUFFIXES and f.is_file():
+                yield f
+
+
 def discover(inputs: list[Path], skipped: list[Path] | None = None) -> list[Path]:
     """Expand directories to every ``*.txt`` and ``*.dbml`` beneath them (recursive, sorted).
 
-    A folder's notes files (see ``_is_notes``) are left out, and added to ``skipped`` when given;
+    Dot-folders, ``node_modules``, ``venv`` and ``dbt_packages`` below a folder aren't searched. A folder's notes
+    files (see ``_is_notes``) are left out, and added to ``skipped`` when given;
     a file named in ``inputs`` is always kept, so a broken schema named on the command line still errors.
     """
     files: list[Path] = []
     for p in inputs:
         if p.is_dir():
-            for f in sorted(f for f in p.rglob("*") if f.suffix.lower() in SCHEMA_SUFFIXES and f.is_file()):
+            for f in sorted(_schema_files(p)):
                 if not _is_notes(f):
                     files.append(f)
                 elif skipped is not None:

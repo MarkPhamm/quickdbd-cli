@@ -124,6 +124,17 @@ def test_cli_bad_ref(repo, capsys):
     assert "git fetch" in capsys.readouterr().err  # the usual cause: a remote branch never fetched
 
 
+def test_base_skips_dot_and_vendor_folders_like_the_working_tree(repo, capsys):
+    (repo / ".github").mkdir()
+    (repo / ".github" / "CHANGES.txt").write_text("Changelog\n---------\n1.0 initial release\n")
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "add", ".github"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], cwd=repo, check=True)
+    assert main(["diff", "--base", "main", str(repo)]) == 0
+    captured = capsys.readouterr()
+    assert "error(s)" not in captured.err
+    assert "1 table(s) added, 1 removed, 2 changed" in captured.out
+
+
 def test_base_file_not_utf8_is_an_error(repo, capsys):
     core = repo / "erd" / "core.txt"
     core.write_bytes(b"# Caf\xe9\n" + OLD.encode())

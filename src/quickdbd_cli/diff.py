@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import subprocess
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .measure import STYLE, model_json, row_width
 from .model import VIRTUAL_FIELD, Column, Relationship, Schema
 from .parser import compile_sources
 from .project import is_notes
+from .targets import vendored
 
 COL_FIELDS = ("type", "pk", "fk", "nullable", "unique", "index", "identity", "default")
 
@@ -235,6 +236,8 @@ def sources_at_ref(ref: str, inputs: list[Path]) -> list[tuple[str, str]]:
         listed = _git(["ls-tree", "-r", "-z", "--name-only", ref, "--", rel], root).split("\0")
         for f in sorted(listed):
             if not f or f in seen or not (f == rel or f.lower().endswith((".txt", ".dbml"))):
+                continue
+            if f != rel and vendored(PurePosixPath(f).relative_to(rel).parts[:-1]):  # as discover skips them
                 continue
             seen.add(f)
             text = _show(ref, f, root, folder=f != rel)
