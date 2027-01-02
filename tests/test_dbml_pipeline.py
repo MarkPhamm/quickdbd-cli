@@ -194,6 +194,18 @@ def test_uppercase_extensions_are_discovered_but_notes_are_not(tmp_path):
     assert [f.name for f in Project.open([tmp_path]).files] == ["Other.DBML", "schema.txt"]
 
 
+def test_folder_skips_dot_and_vendor_folders(tmp_path):
+    # `qdbd check .` at a repo root: license and changelog .txt files in .venv or node_modules aren't schemas (#380)
+    (tmp_path / "schema.txt").write_text("a\n-\nid PK int\n")
+    (tmp_path / "erd").mkdir()
+    (tmp_path / "erd" / "b.txt").write_text("b\n-\nid PK int\n")
+    for d in (".venv/lib", "node_modules/pkg", "venv", "dbt_packages/x", "erd/.cache"):
+        (tmp_path / d).mkdir(parents=True)
+        (tmp_path / d / "CHANGES.txt").write_text("Changelog\n---------\n1.0 initial release\n")
+    assert [f.relative_to(tmp_path).as_posix() for f in discover([tmp_path])] == ["erd/b.txt", "schema.txt"]
+    assert [f.name for f in discover([tmp_path / "node_modules" / "pkg"])] == ["CHANGES.txt"]  # named: kept
+
+
 def test_folder_keeps_table_with_indented_separator(tmp_path):
     (tmp_path / "customers.txt").write_text("Customers\n---\nid PK int\n")
     (tmp_path / "orders.txt").write_text("Orders\n  ---\nid PK int\n")

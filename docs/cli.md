@@ -1,6 +1,6 @@
 # 8. CLI Reference
 
-Every command except [`import dbt`](#import-dbt) (which takes a dbt manifest) and [`mcp`](#mcp) takes one or more `PATH`s: a `.txt` or `.dbml` file, or a folder (every `*.txt` and `*.dbml` under it, recursively). QuickDBD and [DBML](dbml.md) files can be mixed. `qdbd <command> --help` shows all options.
+Every command except [`import dbt`](#import-dbt) (which takes a dbt manifest) and [`mcp`](#mcp) takes one or more `PATH`s: a `.txt` or `.dbml` file, or a folder (every `*.txt` and `*.dbml` under it, recursively, skipping hidden folders, `node_modules`, `venv` and `dbt_packages`). QuickDBD and [DBML](dbml.md) files can be mixed. `qdbd <command> --help` shows all options.
 
 ## 8.1 check { #check }
 
