@@ -108,6 +108,23 @@ def test_join_path_optional_only_where_rows_can_be_lost(tmp_path):
     assert "optional" in step("Note", "Product")  # a NULL key matches nothing
 
 
+def test_dbml_columns_are_nullable_unless_not_null(tmp_path):
+    (tmp_path / "s.dbml").write_text(
+        "Table customers { id int [pk] }\n"
+        "Table orders {\n  id int [pk]\n  customer_id int [ref: > customers.id]\n}\n"
+        "Table lines {\n  id int [pk]\n  order_id int [not null, ref: > orders.id]\n}\n"
+    )
+    ws = Workspace(tmp_path)
+    assert "- customer_id int FK -> customers.id, null  (" in text(ws, "describe_tables", tables=["orders"])
+    assert "- order_id int FK -> orders.id  (" in text(ws, "describe_tables", tables=["lines"])
+
+    def step(a, b):
+        return text(ws, "join_path", **{"from": a, "to": b}).splitlines()[1]
+
+    assert "optional" in step("orders", "customers")  # no `not null`: a NULL key matches nothing
+    assert "optional" not in step("lines", "orders")
+
+
 def test_check_with_unsaved_content(ws, tmp_path):
     assert text(ws, "check_schema", project="team").startswith("OK: 1 file(s)")
     bad = (tmp_path / "team.dbml").read_text() + "\nTable broken {\n  x int [ref: > nowhere.id]\n}\n"

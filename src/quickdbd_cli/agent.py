@@ -287,6 +287,14 @@ def _col(t: dict, cid: str) -> dict | None:
     return next((x for x in t["cols"] if x["id"] == cid), None)
 
 
+def _sql_null(c: Compiled, tid: str, cid: str) -> bool:
+    """Whether the column allows NULL in SQL. The model's `nullable` is the drawn flag: a DBML column without
+    `not null` is nullable but isn't drawn as NULL."""
+    t = c.schema.tables.get(tid)
+    col = t.columns.get(cid) if t else None
+    return col.sql_nullable() if col else False
+
+
 def _child_parent(r: dict) -> tuple[dict, dict]:
     a_child = r["a"]["card"] in MANY or r["b"]["card"] not in MANY
     return (r["a"], r["b"]) if a_child else (r["b"], r["a"])
@@ -484,7 +492,7 @@ def describe_tables(ws: Workspace, args: dict) -> Result:
         for col in cols[:60]:
             flags = [f for f, on in (("PK", col["pk"]), ("unique", col["unique"]), ("index", col["index"])) if on]
             flags += fks.get(col["id"], [] if not col["fk"] else ["FK"])
-            if col["nullable"]:
+            if _sql_null(c, t["id"], col["id"]):
                 flags.append("null")
             if col["identity"]:
                 flags.append("auto")
@@ -554,8 +562,7 @@ def _optional(c: Compiled, st: dict) -> bool:
     other end has, so only the `to` end's card counts, plus a NULL in the `from` side's join columns."""
     if "zero" in st["to"]["card"]:
         return True
-    t = c.by_id[st["from"]["t"]]
-    return any((col := _col(t, p[0])) and col["nullable"] for p in st["pairs"])
+    return any(_sql_null(c, st["from"]["t"], p[0]) for p in st["pairs"])
 
 
 def join_path(ws: Workspace, args: dict) -> Result:
